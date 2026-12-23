@@ -28,10 +28,11 @@ export const CONFIG = Object.freeze({
   },
 
   growth: {
-    duration: 3.6,
+    duration: 5.0,
     stagger: 0.10,
-    leafDelay: 0.65,
-    bloomDelay: 1.55,
+    leafDelay: 0.90,
+    bloomDelay: 2.90,
+    bloomDuration: 3.60,
   },
 
   letter: {

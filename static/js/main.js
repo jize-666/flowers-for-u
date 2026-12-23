@@ -17,7 +17,7 @@ export async function start({ progress = () => {} } = {}) {
   const state = { phase: "loading", quality: matchMedia("(pointer: coarse)").matches || innerWidth < 650 ? "low" : "high", automaticQuality: true, motion: !media.matches };
   let scene, garden, meadow, atmosphere, interaction, letter, audio;
   let frame = 0;
-  let intro;
+  let intro, words, stars;
   let disposed = false;
   const listeners = new AbortController();
   const options = { signal: listeners.signal };
@@ -40,6 +40,8 @@ export async function start({ progress = () => {} } = {}) {
     disposed = true;
     cancelAnimationFrame(frame);
     intro?.kill();
+    words?.kill();
+    stars?.kill();
     listeners.abort();
     interaction?.dispose();
     letter?.dispose();
@@ -168,6 +170,37 @@ export async function start({ progress = () => {} } = {}) {
       sampleWarmup = elapsed;
     }
 
+    const heroText = ".hero-word, .hero-subtitle";
+
+    /** The words give way to the bloom, then the stars come out one by one. */
+    function playSky(growthStart) {
+      const calm = media.matches;
+      const bloomed = calm ? 9 : growthStart + garden.bloomEnd();
+      const fadeStart = calm ? 7 : bloomed - 4.2;
+      words?.kill();
+      stars?.kill();
+      gsap.set(heroText, { opacity: 0, y: calm ? 0 : 14, filter: "blur(0px)" });
+      words = gsap.timeline();
+      words.to(".hero-word", { opacity: 1, y: 0, duration: 1.8, stagger: 0.18, ease: "power3.out" }, 0.35);
+      words.to(".hero-subtitle", { opacity: 1, y: 0, duration: 1.6, ease: "sine.out" }, 0.65);
+      words.to(heroText, { opacity: 0, y: calm ? 0 : -10, filter: calm ? "blur(0px)" : "blur(5px)", duration: bloomed - fadeStart - 0.6, stagger: { each: 0.3, from: "end" }, ease: "sine.inOut" }, fadeStart);
+      meadow.starlight.value = 0;
+      atmosphere.uniforms.uOpacity.value = 0;
+      stars = gsap.timeline();
+      stars.to(meadow.starlight, { value: 1, duration: 15, ease: "power1.in" }, fadeStart + 1);
+      stars.to(atmosphere.uniforms.uOpacity, { value: 1, duration: 9, ease: "sine.in" }, fadeStart + 3);
+    }
+
+    /** Skipping still lets the text leave softly and the stars arrive gradually. */
+    function finishSky() {
+      words?.kill();
+      stars?.kill();
+      gsap.to(heroText, { opacity: 0, y: 0, duration: 1.6, ease: "sine.inOut", overwrite: true });
+      stars = gsap.timeline();
+      stars.to(meadow.starlight, { value: 1, duration: 10, ease: "sine.inOut" }, 0.4);
+      stars.to(atmosphere.uniforms.uOpacity, { value: 1, duration: 7 }, 2);
+    }
+
     function playIntro(replay = false) {
       if (disposed) return;
       state.phase = "intro";
@@ -191,21 +224,18 @@ export async function start({ progress = () => {} } = {}) {
         }, [], 0.36);
         intro.to(canvas, { opacity: 1, duration: 0.8 }, start);
       } else {
-        gsap.set(".hero-word, .hero-subtitle", { autoAlpha: 0, y: media.matches ? 0 : 14 });
-        intro.to(".hero-word", { autoAlpha: 1, y: 0, duration: 1.8, stagger: 0.18, ease: "power3.out" }, 0.35);
-        intro.to(".hero-subtitle", { autoAlpha: 1, y: 0, duration: 1.6, ease: "sine.out" }, 0.65);
         if (!media.matches) {
           scene.camera.position.z += 1.0;
-          intro.to(scene.camera.position, { z: CONFIG.camera.z, duration: 6.2, ease: "sine.inOut", onUpdate: () => scene.camera.lookAt(scene.controls.target) }, 0);
+          intro.to(scene.camera.position, { z: CONFIG.camera.z, duration: 8.6, ease: "sine.inOut", onUpdate: () => scene.camera.lookAt(scene.controls.target) }, 0);
         }
       }
       garden.grow(intro, start + 0.20);
-      intro.to(meadow.growth, { value: 1, duration: 5.2, ease: "sine.inOut" }, start + 0.3);
-      intro.to(atmosphere.uniforms.uOpacity, { value: 1, duration: 3 }, start + 0.15);
+      intro.to(meadow.growth, { value: 1, duration: 7, ease: "sine.inOut" }, start + 0.3);
+      playSky(start + 0.20);
       if (media.matches) intro.progress(1);
     }
     replayButton.addEventListener("click", () => { if (state.phase === "exploring") playIntro(true); }, options);
-    skipButton.addEventListener("click", () => { if (state.phase === "intro") intro?.progress(1); }, options);
+    skipButton.addEventListener("click", () => { if (state.phase === "intro") { intro?.progress(1); finishSky(); } }, options);
 
     function render(now) {
       if (disposed || state.phase === "context-lost") return;

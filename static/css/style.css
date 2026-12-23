@@ -482,6 +482,10 @@ svg {
   justify-content: center;
 }
 
+.loading-screen[hidden] {
+  display: none;
+}
+
 .loading-sprout {
   width: 72px;
   height: 99px;
@@ -857,6 +861,17 @@ svg {
 
 .fallback-ready .fallback-stage {
   animation: fallback-garden-in 2.2s ease-out both;
+}
+
+/* The still garden is already in bloom, so its words leave after a quiet read. */
+.fallback-ready .hero {
+  animation: fallback-words-out 4s ease-in-out 6s forwards;
+}
+
+@keyframes fallback-words-out {
+  to {
+    opacity: 0;
+  }
 }
 
 @keyframes fallback-title-in {

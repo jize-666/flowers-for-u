@@ -238,9 +238,15 @@ export class FlowerGarden {
       const at = start + flower.definition.delay;
       const { uStem, uLeaves, uBloom } = flower.uniforms;
       timeline.to(uStem, { value: 1, duration: CONFIG.growth.duration, ease: "power2.inOut" }, at);
-      timeline.to(uLeaves, { value: 1, duration: 2.5, ease: "sine.inOut" }, at + CONFIG.growth.leafDelay);
-      timeline.to(uBloom, { value: 1, duration: 2.6, ease: "sine.inOut" }, at + CONFIG.growth.bloomDelay);
+      timeline.to(uLeaves, { value: 1, duration: 3.2, ease: "sine.inOut" }, at + CONFIG.growth.leafDelay);
+      timeline.to(uBloom, { value: 1, duration: CONFIG.growth.bloomDuration, ease: "sine.inOut" }, at + CONFIG.growth.bloomDelay);
     }
+  }
+
+  /** Seconds from the start of grow() until the last visible flower is fully open. */
+  bloomEnd() {
+    const last = Math.max(...this.flowers.filter(flower => flower.visible).map(flower => flower.definition.delay));
+    return last + CONFIG.growth.bloomDelay + CONFIG.growth.bloomDuration;
   }
 
   finishGrowth() {

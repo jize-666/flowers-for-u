@@ -5,6 +5,8 @@
 - Kelopak dibentuk ulang di `tools/build_assets.py`, ditambah 14 bunga di baris belakang.
 - Tiga bunga berisi surat kini berpendar pelan supaya mudah ditemukan.
 - Judul menempati 38,2% bagian atas layar (golden ratio), teks taman diperbarui.
+- Judul memudar selama bunga mekar dan hilang saat mekar penuh; bintang lalu muncul satu per satu.
+- Perbaikan: mode ringan tidak lagi tertahan di layar loading.
 - Perbaikan: di layar sentuh, surat langsung tertutup lagi setelah bunga diketuk.
 - Gambar mode ringan diambil dari taman 3D baru. `tools/render_previews.py` masih menggambar taman versi lama.
 

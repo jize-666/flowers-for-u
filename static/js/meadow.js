@@ -165,6 +165,7 @@ export class Meadow {
     this.scene = scene;
     this.random = seededRandom(8128);
     this.growth = { value: 0 };
+    this.starlight = { value: 0 };
     this.uniforms = {
       uTime: { value: 0 }, uGrowth: this.growth,
       uFog: { value: new THREE.Color(CONFIG.horizon) }, uFogDensity: { value: 0.043 },
@@ -220,7 +221,7 @@ export class Meadow {
 
   createStars() {
     const position = [], seed = [];
-    for (let i = 0; i < 420; i += 1) {
+    for (let i = 0; i < 620; i += 1) {
       const azimuth = (this.random() - 0.5) * 2.6, rise = 0.13 + this.random() * 0.75;
       position.push(Math.sin(azimuth) * Math.cos(rise) * 55, Math.sin(rise) * 55, -Math.cos(azimuth) * Math.cos(rise) * 55);
       seed.push(this.random());
@@ -229,10 +230,15 @@ export class Meadow {
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
     geometry.setAttribute("aSeed", new THREE.Float32BufferAttribute(seed, 1));
     const material = new THREE.ShaderMaterial({
-      uniforms: { uTime: this.uniforms.uTime, uDpr: this.dpr }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: `uniform float uTime; uniform float uDpr; attribute float aSeed; varying float vLight;
-        void main() { vLight = (0.12 + 0.7 * pow(aSeed, 5.0)) * (0.8 + 0.2 * sin(uTime * (0.5 + aSeed) + aSeed * 90.0));
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = (1.5 + 2.0 * pow(aSeed, 6.0)) * uDpr; }`,
+      uniforms: { uTime: this.uniforms.uTime, uDpr: this.dpr, uStarlight: this.starlight }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `uniform float uTime; uniform float uDpr; uniform float uStarlight; attribute float aSeed; varying float vLight;
+        void main() {
+          // Every star has its own moment to wake, with a small flare as it does.
+          float wake = fract(aSeed * 91.7) * 0.86;
+          float lit = clamp((uStarlight - wake) / 0.14, 0.0, 1.0);
+          float flare = 1.0 + 0.9 * sin(lit * 3.14159);
+          vLight = (0.26 + 0.9 * pow(aSeed, 3.0)) * (0.75 + 0.25 * sin(uTime * (0.6 + aSeed * 1.4) + aSeed * 90.0)) * smoothstep(0.0, 1.0, lit) * flare;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = (1.6 + 2.4 * pow(aSeed, 5.0)) * uDpr; }`,
       fragmentShader: `varying float vLight; void main() { float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vec3(0.82, 0.88, 1.0), vLight * (1.0 - smoothstep(0.15, 0.5, d))); }`,
     });
     this.add(new THREE.Points(geometry, material));
