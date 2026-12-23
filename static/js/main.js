@@ -255,7 +255,13 @@ export async function start({ progress = () => {} } = {}) {
         sampleDuration += Math.min(rawDelta, 0.15);
         sampleCount += 1;
         if (sampleCount >= 180) {
-          if (sampleDuration / sampleCount > 0.029 && state.quality !== "low") applyQuality(state.quality === "high" ? "medium" : "low", true);
+          if (sampleDuration / sampleCount > 0.029) {
+            if (state.quality !== "low") applyQuality(state.quality === "high" ? "medium" : "low", true);
+            else if (scene.renderer.getPixelRatio() > 1.5) {
+              scene.limitPixelRatio(1.5);
+              meadow.dpr.value = 1.5;
+            }
+          }
           sampleDuration = 0;
           sampleCount = 0;
         }

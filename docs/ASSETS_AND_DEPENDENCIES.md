@@ -7,11 +7,11 @@ Semua model bunga, tekstur kertas, grain, ikon SVG, serta ambience sintetis
 musik pihak ketiga, atau rekaman suara yang digunakan. Video referensi pengguna
 tidak dimasukkan ke dalam ZIP.
 
-- `hero-flower.glb`: cosmos stylized, 16 kelopak, morph Closed.
-- `flower.glb`: daisy stylized, 11 kelopak, morph Closed.
+- `hero-flower.glb`: cosmos stylized, 23 kelopak, morph Closed.
+- `flower.glb`: daisy stylized, 25 kelopak, morph Closed.
 - `tulip.glb`: tulip stylized, 6 kelopak, morph Closed.
 - `paper.webp`, `grain.png`: tekstur prosedural.
-- `garden-desktop.webp`, `garden-mobile.webp`: render VTK dari model di atas;
+- `garden-desktop.webp`, `garden-mobile.webp`: tangkapan taman 3D;
   hanya dipakai sebagai fallback, bukan pengganti model pada mode utama.
 - `night-garden.mp3`, `night-garden.ogg`: dua encoding ambience yang sama.
 - `sprite.svg`, `favicon.svg`: ikon geometris original.

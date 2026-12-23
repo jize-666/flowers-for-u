@@ -47,6 +47,10 @@ Setiap mesh mempunyai custom properties:
 | `pivot` | Array tiga angka, pivot pertumbuhan dalam ruang lokal mesh GLB |
 | `emission` | Intensitas glow bagian tersebut |
 
+Kelopak dan daun juga membawa atribut vertex `_DETAIL` (melintang -1..1,
+memanjang 0..1, seed) untuk menggambar urat. Tanpa atribut ini model tetap
+jalan, hanya kelopaknya polos.
+
 Kelopak memiliki basis terbuka dan shape key/morph target pertama bernama
 `Closed`. Runtime menginterpolasi dari Closed ke basis, bukan memutar seluruh
 bunga sebagai objek kaku. Batang dan daun mempunyai fase pertumbuhan berbeda.

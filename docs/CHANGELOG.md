@@ -3,6 +3,8 @@
 - Font baru: Newsreader (judul, isi), La Belle Aurore (tulisan tangan), Figtree (teks kecil).
 - Padang rumput, bunga liar, kunang-kunang, bintang dan bukit di `static/js/meadow.js`; jumlahnya diatur lewat QUALITY.
 - Kelopak dibentuk ulang di `tools/build_assets.py`, ditambah 14 bunga di baris belakang.
+- Kelopak dan daun kini punya urat, lipatan, tekstur dan bayangan antar kelopak; pusat bunga punya benang sari.
+- Layar HP dirender lebih tajam (dpr 2) dan turun ke 1,5 sendiri kalau HP terasa berat.
 - Tiga bunga berisi surat kini berpendar pelan supaya mudah ditemukan.
 - Judul menempati 38,2% bagian atas layar (golden ratio), teks taman diperbarui.
 - Judul memudar selama bunga mekar dan hilang saat mekar penuh; bintang lalu muncul satu per satu.

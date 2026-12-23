@@ -356,7 +356,7 @@ export const QUALITY = Object.freeze({
   },
 
   low: {
-    dpr: 1.5,
+    dpr: 2,
     flowers: 19,
     particles: 45,
     grass: 5500,

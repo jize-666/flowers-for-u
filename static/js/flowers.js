@@ -10,6 +10,7 @@ const vertexPrelude = /* glsl */ `
   attribute vec3 aPivot;
   attribute float aPart;
   attribute float aGlow;
+  attribute vec3 aDetail;
   uniform float uTime;
   uniform float uPhase;
   uniform float uWind;
@@ -20,6 +21,8 @@ const vertexPrelude = /* glsl */ `
   uniform vec3 uPetalTint;
   varying float vFlowerGlow;
   varying float vPetal;
+  varying float vLeaf;
+  varying vec3 vDetail;
 
   vec2 flowerWind() {
     float a = sin(uTime * 0.68 + uPhase) + 0.34 * sin(uTime * 1.07 + uPhase * 1.8);
@@ -43,6 +46,51 @@ const vertexPrelude = /* glsl */ `
   }
 `;
 
+/** Veins, pleats and skin grain, drawn from the petal's own coordinates. */
+const surfacePrelude = /* glsl */ `
+  uniform float uHover;
+  uniform float uCall;
+  uniform float uVisibility;
+  varying float vFlowerGlow;
+  varying float vPetal;
+  varying float vLeaf;
+  varying vec3 vDetail;
+
+  float skinNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7)),
+      dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7)), dot(i + vec2(1.0), vec2(127.1, 311.7)))) * 43758.5453);
+    return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+  }
+  // One soft line per unit; it fades out before it gets finer than a pixel.
+  float veinLine(float x, float width) {
+    float footprint = max(fwidth(x), 0.0001);
+    float d = abs(fract(x) - 0.5);
+    float line = 1.0 - smoothstep(0.0, width + footprint, d);
+    return line * (1.0 - smoothstep(0.30, 0.75, footprint));
+  }
+  float petalVeins(vec3 d) {
+    float bend = (skinNoise(vec2(d.x * 3.0 + d.z * 40.0, d.y * 5.0)) - 0.5) * 0.10 * d.y;
+    float x = d.x + bend;
+    float main = veinLine(x * 4.5, 0.13);
+    float fine = veinLine(x * 9.0 + 0.5, 0.17) * smoothstep(0.22, 0.55, d.y);
+    return (main * 0.85 + fine * 0.55) * smoothstep(0.02, 0.14, d.y) * (1.0 - smoothstep(0.80, 0.99, d.y));
+  }
+  float leafVeins(vec3 d) {
+    float rib = 1.0 - smoothstep(0.02, 0.09 + fwidth(d.x), abs(d.x));
+    float side = veinLine(d.y * 13.0 - abs(d.x) * 2.4, 0.12) * (1.0 - smoothstep(0.75, 1.0, abs(d.x)));
+    return max(rib, side * 0.55);
+  }
+  float surfaceHeight(vec3 d) {
+    float pleat = 0.0042 * cos(d.x * 14.137) * sin(3.14159 * clamp(d.y, 0.0, 1.0));
+    float skin = 0.0022 * skinNoise(vec2(d.x * 16.0 + d.z * 50.0, d.y * 34.0));
+    float leafy = 0.004 * abs(d.x) + 0.002 * cos((d.y * 13.0 - abs(d.x) * 2.4) * 6.28318);
+    return vPetal * (pleat + skin) + vLeaf * leafy;
+  }
+`;
+
 /** Bake glTF parts to one mesh; keep morphs, pivots and part IDs as vertex data. */
 function combineParts(root) {
   root.updateMatrixWorld(true);
@@ -50,7 +98,7 @@ function combineParts(root) {
   if (!flowerRoot || !Number.isFinite(flowerRoot.userData.height) || flowerRoot.userData.height <= 0) {
     throw new Error("The model needs a Flower root with a positive height property. See docs/BLENDER_GUIDE.md.");
   }
-  const data = { position: [], normal: [], color: [], aBudPosition: [], aBudNormal: [], aPivot: [], aPart: [], aGlow: [] };
+  const data = { position: [], normal: [], color: [], aBudPosition: [], aBudNormal: [], aPivot: [], aPart: [], aGlow: [], aDetail: [] };
   const indices = [];
   let offset = 0;
   root.traverse(node => {
@@ -59,6 +107,7 @@ function combineParts(root) {
     const positions = source.getAttribute("position");
     const normals = source.getAttribute("normal");
     const colors = source.getAttribute("color");
+    const detail = source.getAttribute("_detail");
     const morph = source.morphAttributes.position?.[0];
     const morphNormal = source.morphAttributes.normal?.[0];
     const part = Number(node.userData.part);
@@ -96,6 +145,8 @@ function combineParts(root) {
       data.color.push(colors?.getX(i) ?? 1, colors?.getY(i) ?? 1, colors?.getZ(i) ?? 1);
       data.aPivot.push(pivot.x, pivot.y, pivot.z);
       data.aPart.push(part);
+      // Models exported without it still work, just with plain petals.
+      data.aDetail.push(detail?.getX(i) ?? 0, detail?.getY(i) ?? 0, detail?.getZ(i) ?? 0);
       data.aGlow.push(Number(node.userData.emission ?? 0));
     }
     if (source.index) {
@@ -118,7 +169,7 @@ function combineParts(root) {
 }
 
 function createFlowerMaterial(uniforms) {
-  const material = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.46, metalness: 0.035, side: THREE.DoubleSide, transparent: true });
+  const material = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.62, metalness: 0, side: THREE.DoubleSide, transparent: true });
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = vertexPrelude + shader.vertexShader;
@@ -127,6 +178,8 @@ function createFlowerMaterial(uniforms) {
       vColor *= mix(vec3(1.0), uPetalTint, step(1.5, aPart));
       vFlowerGlow = aGlow;
       vPetal = step(1.5, aPart) * step(aPart, 2.5);
+      vLeaf = step(0.5, aPart) * step(aPart, 1.5);
+      vDetail = aDetail;
     `);
     shader.vertexShader = shader.vertexShader.replace("#include <beginnormal_vertex>", `
       #include <beginnormal_vertex>
@@ -144,17 +197,48 @@ function createFlowerMaterial(uniforms) {
       float h = max(0.0, transformed.y / uHeight);
       transformed.xz += h * h * uHeight * flowerWind();
     `);
-    shader.fragmentShader = `uniform float uHover; uniform float uCall; uniform float uVisibility; varying float vFlowerGlow; varying float vPetal;\n` + shader.fragmentShader;
+    shader.fragmentShader = surfacePrelude + shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", `
+      #include <color_fragment>
+      vec3 tissue = diffuseColor.rgb;
+      // Squaring a petal's own colour deepens it without turning it grey.
+      vec3 deep = tissue * tissue * vec3(0.97, 0.80, 0.86);
+      float veins = petalVeins(vDetail);
+      float rimLine = smoothstep(0.80, 0.99, max(abs(vDetail.x), vDetail.y));
+      float mottling = skinNoise(vec2(vDetail.x * 5.0 + vDetail.z * 60.0, vDetail.y * 9.0)) - 0.5;
+      vec3 petalColor = mix(tissue, deep, clamp(veins * 0.50 + mottling * 0.18 + 0.02, 0.0, 1.0));
+      petalColor = mix(petalColor, tissue * 1.12, rimLine * 0.7) * 0.80;
+      vec3 leafColor = tissue * (0.82 + 0.75 * leafVeins(vDetail) + 0.25 * mottling);
+      diffuseColor.rgb = mix(mix(tissue, leafColor, vLeaf), petalColor, vPetal);
+    `);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_maps>", `
+      #include <normal_fragment_maps>
+      {
+        vec3 dX = dFdx(vDetail);
+        vec3 dY = dFdy(vDetail);
+        float h = surfaceHeight(vDetail);
+        vec2 slope = vec2(surfaceHeight(vDetail + dX) - h, surfaceHeight(vDetail + dY) - h);
+        slope *= 1.0 - smoothstep(0.10, 0.30, max(length(dX.xy), length(dY.xy)));
+        vec3 sX = dFdx(-vViewPosition);
+        vec3 sY = dFdy(-vViewPosition);
+        vec3 r1 = cross(sY, normal);
+        vec3 r2 = cross(normal, sX);
+        float det = dot(sX, r1) * faceDirection;
+        vec3 bumped = abs(det) * normal - sign(det) * (slope.x * r1 + slope.y * r2);
+        float size = length(bumped);
+        if (size > 1e-9) normal = bumped / size;
+      }
+    `);
     shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", `
       #include <emissivemap_fragment>
-      totalEmissiveRadiance += vColor * (vFlowerGlow + (uHover * 0.12 + uCall) * vPetal);
+      totalEmissiveRadiance += diffuseColor.rgb * (vFlowerGlow + (uHover * 0.12 + uCall) * vPetal);
       // Thin petals catch light along their silhouette.
-      totalEmissiveRadiance += vColor * vPetal * 0.20 * pow(clamp(1.0 - abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.0);
+      totalEmissiveRadiance += diffuseColor.rgb * vPetal * 0.24 * pow(clamp(1.0 - abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.0);
       diffuseColor.a *= uVisibility;
       if (diffuseColor.a < 0.002) discard;
     `);
   };
-  material.customProgramCacheKey = () => "flowers-for-you-v2";
+  material.customProgramCacheKey = () => "flowers-for-you-v3";
   return material;
 }
 

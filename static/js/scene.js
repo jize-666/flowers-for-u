@@ -79,6 +79,12 @@ export class GardenScene {
     this.resize();
   }
 
+  /** Last resort on slow phones: keep every flower, draw fewer pixels. */
+  limitPixelRatio(limit) {
+    this.renderer.setPixelRatio(Math.min(this.renderer.getPixelRatio(), limit));
+    this.resize();
+  }
+
   resize() {
     const width = innerWidth;
     const height = innerHeight;

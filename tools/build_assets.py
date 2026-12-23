@@ -76,7 +76,7 @@ class GLB:
         self.doc["accessors"].append(acc)
         return len(self.doc["accessors"]) - 1
 
-    def mesh(self, name, vertices, faces, colors, part, pivot=(0, 0, 0), closed=None, emission=0.0):
+    def mesh(self, name, vertices, faces, colors, part, pivot=(0, 0, 0), closed=None, emission=0.0, detail=None):
         normals = normal_vectors(vertices, faces)
         primitive = {
             "attributes": {"POSITION": self.accessor(vertices, "VEC3", bounds=True),
@@ -85,6 +85,9 @@ class GLB:
             "indices": self.accessor([i for f in faces for i in f], "SCALAR", 5125, 34963),
             "material": 0,
         }
+        if detail:
+            # Across (-1 to 1), along (0 to 1) and a seed: the shader draws veins with it.
+            primitive["attributes"]["_DETAIL"] = self.accessor(detail, "VEC3")
         mesh = {"name": name, "primitives": [primitive]}
         if closed:
             closed_normals = normal_vectors(closed, faces)
@@ -138,7 +141,7 @@ def stem(asset, height):
 
 
 def leaf(asset, name, y, angle, length, width):
-    vertices, colors = [], []
+    vertices, colors, detail = [], [], []
     rows, cols = 18, 11
     direction = (math.cos(angle), math.sin(angle))
     for i in range(rows):
@@ -152,38 +155,71 @@ def leaf(asset, name, y, angle, length, width):
             vertices.append((x * direction[0] - z * direction[1], y + rise, x * direction[1] + z * direction[0]))
             rib = math.exp(-abs(s) * 22) * 0.26
             colors.append(mix(linear("183d34"), linear("749568"), min(0.88, 0.26 + rib + 0.2 * t)))
-    asset.mesh(name, vertices, grid_faces(rows, cols), colors, 1, (0, y, 0))
+            detail.append((s, t, angle % 1))
+    asset.mesh(name, vertices, grid_faces(rows, cols), colors, 1, (0, y, 0), detail=detail)
 
 
-def petal(asset, name, height, angle, length, width, layer, base, tip, kind="cosmos", rng=random):
-    vertices, closed, colors = [], [], []
-    rows, cols = 25, 15
-    # No two petals of a real flower match in length, droop or twist.
-    angle += rng.uniform(-0.07, 0.07)
-    length *= rng.uniform(0.92, 1.05)
-    droop = rng.uniform(-0.05, 0.05)
-    twist = rng.uniform(-0.07, 0.07)
-    phase = rng.uniform(0, TAU)
+def smoothstep(a, b, x):
+    x = max(0.0, min(1.0, (x - a) / (b - a)))
+    return x * x * (3 - 2 * x)
+
+
+def petal_width(kind, width, t):
+    if kind == "tulip":
+        return width * max(0.001, math.sin(math.pi * t * 0.92)) ** 0.62
+    # Narrow claw, widest near two thirds, then a broad rounded tip.
+    w = width * (0.16 + 0.84 * math.sin(math.pi * min(1, t * 0.76)) ** (1.25 if kind == "cosmos" else 1.0))
+    return w * math.sqrt(max(0.0, 1 - max(0.0, (t - 0.80) / 0.20) ** 2 * 0.40))
+
+
+def petal_spec(kind, angle, length, width, layer, rng):
+    """No two petals of a real flower match in length, droop or twist."""
+    return {
+        "kind": kind, "layer": layer, "width": width,
+        "angle": angle + rng.uniform(-0.05, 0.05), "length": length * rng.uniform(0.94, 1.05),
+        "droop": rng.uniform(-0.05, 0.05), "twist": rng.uniform(-0.03, 0.03),
+        "phase": rng.uniform(0, TAU), "seed": rng.random(), "tone": rng.uniform(-0.07, 0.07),
+    }
+
+
+def contact_shadow(x, z, casters):
+    """Soft shade baked where another petal lies directly above this point."""
+    shade = 0.0
+    for other in casters:
+        c, s = math.cos(other["angle"]), math.sin(other["angle"])
+        along, across = x * c + z * s, abs(z * c - x * s)
+        t = (along - 0.07) / other["length"]
+        if t < 0 or t > 1.25:
+            continue
+        gap = across - petal_width(other["kind"], other["width"], min(1, t))
+        shade = max(shade, (1 - smoothstep(-0.03, 0.075, gap)) * (1 - smoothstep(0.96, 1.16, t)))
+    return shade
+
+
+def petal(asset, name, height, spec, base, tip, above=(), beside=()):
+    vertices, closed, colors, detail = [], [], [], []
+    rows, cols = 25, 17
+    kind, layer, length, width, angle = (spec[key] for key in ("kind", "layer", "length", "width", "angle"))
+    base_rgb, tip_rgb = linear(base), linear(tip)
     for i in range(rows):
         t = i / (rows - 1)
+        w = petal_width(kind, width, t)
         for j in range(cols):
             s = j / (cols - 1) * 2 - 1
             arch = math.sin(math.pi * t)
             if kind == "tulip":
-                w = width * max(0.001, math.sin(math.pi * t * 0.92)) ** 0.62
-                radius = 0.09 + length * 0.52 * math.sin(t * math.pi * 0.63)
-                y = height + length * t * 0.95
+                # Three inner petals sit inside three outer ones.
+                radius = (0.09 + length * 0.52 * math.sin(t * math.pi * 0.63)) * (1 - 0.13 * layer) - 0.05 * s * s * arch
+                y = height + length * (t * 0.95 - 0.07 * abs(s) ** 2.2 * t ** 5)
             else:
-                # Narrow claw, widest near two thirds, then a broad rounded tip.
-                w = width * (0.16 + 0.84 * math.sin(math.pi * min(1, t * 0.76)) ** (1.25 if kind == "cosmos" else 1.0))
-                w *= math.sqrt(max(0.0, 1 - max(0.0, (t - 0.80) / 0.20) ** 2 * 0.40))
-                notch = 0.016 * math.cos(s * 3 * math.pi) * t ** 9 if kind == "cosmos" else 0.0
-                radius = 0.07 + length * (t - 0.10 * abs(s) ** 2.4 * t ** 5) + notch
+                notch = 0.010 * math.cos(s * 3 * math.pi) * t ** 9 if kind == "cosmos" else 0.0
+                radius = 0.07 + length * (t - 0.12 * abs(s) ** 2.5 * t ** 4) + notch
                 y = height + layer * 0.055 + 0.23 * t * t - 0.08 * arch + 0.09 * s * s * arch
-                y += droop * t * t - 0.10 * t ** 4 + twist * s * t
-                y += 0.020 * math.sin(s * 5 + phase) * t ** 3
+                y += spec["droop"] * t * t - 0.10 * t ** 4 + spec["twist"] * s * t
+                # Each petal tucks one side under its neighbour, as in a real whorl.
+                y += 0.050 * s * smoothstep(0.1, 0.7, t)
+                y += 0.014 * math.sin(s * 5 + spec["phase"]) * t ** 3
             tangential = w * s
-            y += 0.007 * math.cos(s * 6 * math.pi) * arch
             x = radius * math.cos(angle) - tangential * math.sin(angle)
             z = radius * math.sin(angle) + tangential * math.cos(angle)
             vertices.append((x, y, z))
@@ -192,10 +228,16 @@ def petal(asset, name, height, angle, length, width, layer, base, tip, kind="cos
             closed.append((bud_r * math.cos(angle) - bud_t * math.sin(angle),
                            height + layer * 0.025 + t * length * 0.95,
                            bud_r * math.sin(angle) + bud_t * math.cos(angle)))
-            vein = 0.10 * math.cos(s * 7 * math.pi) * arch
-            fade = max(0, min(1, 0.04 + 1.02 * t ** 0.85 + vein))
-            colors.append(mix(linear(base), linear(tip), fade))
-    asset.mesh(name, vertices, grid_faces(rows, cols), colors, 2, (0, height, 0), closed, 0.05)
+            fade = max(0, min(1, 0.03 + 0.97 * t ** 1.15 - 0.10 * (1 - abs(s)) * arch + spec["tone"] * arch))
+            rgb = mix(base_rgb, tip_rgb, fade)
+            if kind == "tulip":
+                shade = layer * smoothstep(0.35, 0.95, abs(s)) * 0.8
+            else:
+                shade = max(contact_shadow(x, z, above), 0.85 * contact_shadow(x, z, beside) * smoothstep(0.2, -0.5, s))
+            # Shaded petal tissue turns deeper and warmer, never grey.
+            colors.append(tuple(c * (1 - shade * amount) for c, amount in zip(rgb, (0.34, 0.52, 0.44))))
+            detail.append((s, t, spec["seed"]))
+    asset.mesh(name, vertices, grid_faces(rows, cols), colors, 2, (0, height, 0), closed, 0.0, detail)
 
 
 def sphere(asset, name, center, radius, color, part=3, emission=0.65, squash=1):
@@ -212,23 +254,60 @@ def sphere(asset, name, center, radius, color, part=3, emission=0.65, squash=1):
     asset.mesh(name, vertices, grid_faces(rows, cols), colors, part, center, emission=emission)
 
 
-def pollen(asset, height, count=34):
+def blob(vertices, faces, colors, center, rx, ry, color, rows=5, sides=6):
+    offset = len(vertices)
+    for i in range(rows):
+        p = math.pi * (i + 0.01) / (rows - 1 + 0.02)
+        for j in range(sides + 1):
+            a = j / sides * TAU
+            vertices.append((center[0] + rx * math.sin(p) * math.cos(a), center[1] + ry * math.cos(p), center[2] + rx * math.sin(p) * math.sin(a)))
+            # Lit crowns over darker roots keep single grains readable.
+            colors.append(tuple(c * (0.42 + 0.58 * (0.5 + 0.5 * math.cos(p))) for c in linear(color)))
+    faces += [tuple(i + offset for i in f) for f in grid_faces(rows, sides + 1)]
+
+
+def pollen(asset, height, count, disc, grain, rng):
     # A joined mesh avoids a separate draw call for every pollen grain in Blender.
     vertices, faces, colors = [], [], []
     golden = math.pi * (3 - math.sqrt(5))
     for k in range(count):
-        r = 0.13 * math.sqrt((k + 0.5) / count)
-        theta = golden * k
-        center = (r * math.cos(theta), height + 0.08 + 0.07 * (1 - r / 0.16), r * math.sin(theta))
+        q = math.sqrt((k + 0.5) / count)
+        r, theta = disc * q, golden * k
+        size = grain * (0.72 + 0.42 * q) * rng.uniform(0.9, 1.1)
+        center = (r * math.cos(theta), height + 0.075 + 0.075 * (1 - q * q), r * math.sin(theta))
+        color = "a9b05c" if q < 0.34 else ("e3a83f" if k % 3 else "f3cf74")
+        blob(vertices, faces, colors, center, size, size * 1.35, color)
+    asset.mesh("Pollen", vertices, faces, colors, 3, (0, height, 0), emission=0.10)
+
+
+def stamens(asset, height, count, reach, rise, rng):
+    """Fine filaments, each ending in a pollen-dusted anther."""
+    vertices, faces, colors = [], [], []
+    for k in range(count):
+        a = (k + rng.uniform(-0.3, 0.3)) / count * TAU
+        far, up = reach * rng.uniform(0.78, 1.12), rise * rng.uniform(0.8, 1.15)
         offset = len(vertices)
         for i in range(5):
-            p = math.pi * (i + 0.01) / 4.02
-            for j in range(7):
-                a = j / 6 * TAU
-                vertices.append((center[0] + 0.018 * math.sin(p) * math.cos(a), center[1] + 0.022 * math.cos(p), center[2] + 0.018 * math.sin(p) * math.sin(a)))
-                colors.append(linear("e8c47d" if k % 3 else "f6dfac"))
-        faces += [tuple(i + offset for i in f) for f in grid_faces(5, 7)]
-    asset.mesh("Pollen", vertices, faces, colors, 3, (0, height, 0), emission=0.75)
+            t = i / 4
+            r = 0.06 + (far - 0.06) * t
+            y = height + 0.06 + up * math.sin(t * math.pi * 0.5)
+            for j in range(4):
+                b = j / 3 * TAU
+                side, lift = 0.0045 * math.cos(b), 0.0045 * math.sin(b)
+                vertices.append((r * math.cos(a) - side * math.sin(a), y + lift, r * math.sin(a) + side * math.cos(a)))
+                colors.append(mix(linear("b9667f"), linear("f6dcc4"), t))
+        faces += [tuple(i + offset for i in f) for f in grid_faces(5, 4)]
+        tip = (far * math.cos(a), height + 0.07 + up, far * math.sin(a))
+        blob(vertices, faces, colors, tip, 0.015, 0.011, "d98f35" if k % 2 else "efc15e", 4, 5)
+    asset.mesh("Stamens", vertices, faces, colors, 3, (0, height, 0), emission=0.08)
+
+
+def petals(asset, height, specs, base, tip):
+    for index, spec in enumerate(specs):
+        above = [o for o in specs if o["layer"] > spec["layer"]]
+        ring = [o for o in specs if o["layer"] == spec["layer"]]
+        beside = [ring[ring.index(spec) - 1]]
+        petal(asset, f"Petal_{spec['layer']}_{index:02}", height, spec, base, tip, above, beside)
 
 
 def flower(path, kind, height=3.15):
@@ -241,18 +320,27 @@ def flower(path, kind, height=3.15):
     leaf(asset, "Leaf_Upper_Right", height * 0.72, -0.25, 0.57, 0.11)
     rng = random.Random(kind)
     if kind == "cosmos":
-        for layer, count, length, width in [(0, 9, 0.80, 0.25), (1, 8, 0.62, 0.20), (2, 6, 0.42, 0.15)]:
-            for k in range(count):
-                petal(asset, f"Petal_{layer}_{k:02}", height, k / count * TAU + layer * 0.30, length, width, layer, "a3476f", "fbdfe2", rng=rng)
+        rings = [(0, 9, 0.80, 0.25), (1, 8, 0.62, 0.20), (2, 6, 0.42, 0.15)]
+        colors = ("b0447a", "ffe0e6")
     elif kind == "daisy":
-        for layer, count, length in [(0, 14, 0.74), (1, 11, 0.62)]:
-            for k in range(count):
-                petal(asset, f"Petal_{layer}_{k:02}", height, k / count * TAU + layer * 0.2, length, 0.135, layer, "cf9f8c", "fff6e4", "daisy", rng)
+        rings = [(0, 14, 0.74, 0.135), (1, 11, 0.60, 0.125)]
+        colors = ("dcae90", "fffaf0")
     else:
-        for k in range(6):
-            petal(asset, f"Petal_0_{k:02}", height, k / 6 * TAU, 0.59, 0.27, 0, "8c3560", "f6b9cd", "tulip", rng)
-    sphere(asset, "Receptacle", (0, height + 0.035, 0), 0.165, "8e7651", squash=0.36, emission=0.12)
-    pollen(asset, height, 60 if kind != "tulip" else 14)
+        rings = [(0, 3, 0.59, 0.29), (1, 3, 0.59, 0.27)]
+        colors = ("a03a6c", "ffc6d8")
+    specs = []
+    for layer, count, length, width in rings:
+        turn = math.pi / 3 if kind == "tulip" else 0.30
+        specs += [petal_spec(kind, k / count * TAU + layer * turn, length, width, layer, rng) for k in range(count)]
+    petals(asset, height, specs, *colors)
+    sphere(asset, "Receptacle", (0, height + 0.035, 0), 0.165, "6f5a34", squash=0.36, emission=0.0)
+    if kind == "cosmos":
+        pollen(asset, height, 70, 0.105, 0.0135, rng)
+        stamens(asset, height, 26, 0.205, 0.085, rng)
+    elif kind == "daisy":
+        pollen(asset, height, 130, 0.150, 0.0135, rng)
+    else:
+        pollen(asset, height, 14, 0.09, 0.018, rng)
     asset.save(path)
 
 
