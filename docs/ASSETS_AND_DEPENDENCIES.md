@@ -7,6 +7,7 @@ Semua model bunga, tekstur kertas, grain, ikon SVG, serta ambience sintetis
 musik pihak ketiga, atau rekaman suara yang digunakan. Video referensi pengguna
 tidak dimasukkan ke dalam ZIP.
 
+- `peony.glb`: bunga utama di tengah, 37 kelopak, morph Closed.
 - `hero-flower.glb`: cosmos stylized, 23 kelopak, morph Closed.
 - `flower.glb`: daisy stylized, 25 kelopak, morph Closed.
 - `tulip.glb`: tulip stylized, 6 kelopak, morph Closed.

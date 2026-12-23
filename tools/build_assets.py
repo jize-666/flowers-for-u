@@ -167,9 +167,70 @@ def smoothstep(a, b, x):
 def petal_width(kind, width, t):
     if kind == "tulip":
         return width * max(0.001, math.sin(math.pi * t * 0.92)) ** 0.62
+    if kind == "peony":
+        w = width * (0.20 + 0.80 * math.sin(math.pi * min(1, t * 0.70)))
+        return w * math.sqrt(max(0.0, 1 - max(0.0, (t - 0.72) / 0.28) ** 2 * 0.55))
     # Narrow claw, widest near two thirds, then a broad rounded tip.
     w = width * (0.16 + 0.84 * math.sin(math.pi * min(1, t * 0.76)) ** (1.25 if kind == "cosmos" else 1.0))
     return w * math.sqrt(max(0.0, 1 - max(0.0, (t - 0.80) / 0.20) ** 2 * 0.40))
+
+
+PEONY = [
+    # count, length, width, pitch at the base, pitch at the tip, start radius, start height
+    (8, 0.98, 0.40, 17, 1, 0.10, 0.00),
+    (8, 0.89, 0.36, 30, 8, 0.10, 0.03),
+    (8, 0.79, 0.31, 41, 20, 0.10, 0.05),
+    (7, 0.62, 0.26, 54, 40, 0.10, 0.06),
+    (6, 0.44, 0.20, 64, 62, 0.11, 0.06),
+]
+
+
+def sweep(length, start, end, t):
+    """Follow a petal whose pitch turns steadily; returns run, rise and pitch."""
+    run = rise = 0.0
+    for k in range(12):
+        pitch = math.radians(start + (end - start) * t * (k + 0.5) / 12)
+        run += math.cos(pitch) * length * t / 12
+        rise += math.sin(pitch) * length * t / 12
+    return run, rise, math.radians(start + (end - start) * t)
+
+
+def peony_petal(asset, name, height, spec, colors, above, beside):
+    """Broad, cupped and ruffled petals for the one flower that leads the garden."""
+    vertices, closed, tones, detail = [], [], [], []
+    rows, cols = 22, 17
+    _, _, _, start, end, inner, lift = PEONY[spec["layer"]]
+    layer, length, width, angle, phase = (spec[key] for key in ("layer", "length", "width", "angle", "phase"))
+    heart, middle, edge = (linear(c) for c in colors)
+    end += spec["droop"] * 160
+    for i in range(rows):
+        t = i / (rows - 1)
+        w = petal_width("peony", width, t)
+        for j in range(cols):
+            s = j / (cols - 1) * 2 - 1
+            arch = math.sin(math.pi * t)
+            # The tip is a broad curve with a shallow heart-shaped dip.
+            along = t * (1 - 0.19 * abs(s) ** 2.4 * t ** 3 - 0.030 * (1 - s * s) ** 4 * t ** 10)
+            run, rise, pitch = sweep(length, start, end, along)
+            ruffle = (0.022 * math.sin(s * 5 + phase) + 0.010 * math.sin(s * 9 + phase * 2)) * t ** 4 * (length / 1.1)
+            cup = 0.17 * width / 0.4 * s * s * (0.35 + 0.65 * arch) + 0.05 * s * smoothstep(0.1, 0.7, t) + ruffle
+            radius = inner + run - math.sin(pitch) * cup
+            y = height + lift + rise + math.cos(pitch) * cup
+            across = w * s
+            x = radius * math.cos(angle) - across * math.sin(angle)
+            z = radius * math.sin(angle) + across * math.cos(angle)
+            vertices.append((x, y, z))
+            bud_r = 0.012 + 0.058 * (1 - t) + math.sin(t * math.pi) * (0.25 - layer * 0.035)
+            bud_t = across * 0.34
+            closed.append((bud_r * math.cos(angle) - bud_t * math.sin(angle), height + layer * 0.012 + t * (0.80 - layer * 0.05),
+                           bud_r * math.sin(angle) + bud_t * math.cos(angle)))
+            # Inner rings hold on to the heart colour; outer rings pale towards pearl.
+            fade = max(0, min(1, t ** 1.05 * (1.10 - layer * 0.10) + spec["tone"] * arch))
+            rgb = mix(heart, middle, smoothstep(0.0, 0.55, fade)) if fade < 0.55 else mix(middle, edge, smoothstep(0.50, 1.0, fade))
+            shade = max(contact_shadow(x, z, above) * (1 - layer * 0.12), 0.8 * contact_shadow(x, z, beside) * smoothstep(0.2, -0.5, s))
+            tones.append(tuple(c * (1 - shade * amount) for c, amount in zip(rgb, (0.26, 0.50, 0.44))))
+            detail.append((s, t, spec["seed"]))
+    asset.mesh(name, vertices, grid_faces(rows, cols), tones, 2, (0, height, 0), closed, 0.0, detail)
 
 
 def petal_spec(kind, angle, length, width, layer, rng):
@@ -188,7 +249,7 @@ def contact_shadow(x, z, casters):
     for other in casters:
         c, s = math.cos(other["angle"]), math.sin(other["angle"])
         along, across = x * c + z * s, abs(z * c - x * s)
-        t = (along - 0.07) / other["length"]
+        t = (along - 0.07) / other.get("reach", other["length"])
         if t < 0 or t > 1.25:
             continue
         gap = across - petal_width(other["kind"], other["width"], min(1, t))
@@ -299,7 +360,7 @@ def stamens(asset, height, count, reach, rise, rng):
         faces += [tuple(i + offset for i in f) for f in grid_faces(5, 4)]
         tip = (far * math.cos(a), height + 0.07 + up, far * math.sin(a))
         blob(vertices, faces, colors, tip, 0.015, 0.011, "d98f35" if k % 2 else "efc15e", 4, 5)
-    asset.mesh("Stamens", vertices, faces, colors, 3, (0, height, 0), emission=0.08)
+    asset.mesh(f"Stamens_{count}", vertices, faces, colors, 3, (0, height, 0), emission=0.08)
 
 
 def petals(asset, height, specs, base, tip):
@@ -319,6 +380,23 @@ def flower(path, kind, height=3.15):
     leaf(asset, "Leaf_Upper_Left", height * 0.57, math.pi * 1.1, 0.75, 0.135)
     leaf(asset, "Leaf_Upper_Right", height * 0.72, -0.25, 0.57, 0.11)
     rng = random.Random(kind)
+    if kind == "peony":
+        specs = []
+        for layer, (count, length, width, start, end, inner, _) in enumerate(PEONY):
+            for k in range(count):
+                spec = petal_spec(kind, (k + 0.5 * (layer % 2)) / count * TAU + layer * 0.11, length, width, layer, rng)
+                spec["reach"] = max(0.12, inner + sweep(spec["length"], start, end, 1)[0] - 0.07)
+                specs.append(spec)
+        for index, spec in enumerate(specs):
+            above = [o for o in specs if o["layer"] > spec["layer"]]
+            ring = [o for o in specs if o["layer"] == spec["layer"]]
+            peony_petal(asset, f"Petal_{spec['layer']}_{index:02}", height, spec, ("c4204f", "f77f7c", "ffe4d6"), above, [ring[ring.index(spec) - 1]])
+        sphere(asset, "Receptacle", (0, height + 0.035, 0), 0.165, "9a5a2c", squash=0.36, emission=0.1)
+        pollen(asset, height + 0.05, 90, 0.115, 0.0145, rng)
+        stamens(asset, height, 34, 0.17, 0.22, rng)
+        stamens(asset, height, 46, 0.25, 0.17, rng)
+        asset.save(path)
+        return
     if kind == "cosmos":
         rings = [(0, 9, 0.80, 0.25), (1, 8, 0.62, 0.20), (2, 6, 0.42, 0.15)]
         colors = ("b0447a", "ffe0e6")
@@ -346,6 +424,7 @@ def flower(path, kind, height=3.15):
 
 def main():
     folder = ROOT / "static" / "models"
+    flower(folder / "peony.glb", "peony", 2.45)
     flower(folder / "hero-flower.glb", "cosmos")
     flower(folder / "flower.glb", "daisy", 2.95)
     flower(folder / "tulip.glb", "tulip", 2.75)

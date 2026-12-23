@@ -56,19 +56,21 @@ Pada `FLOWERS`, hanya objek dengan `trigger: true` yang boleh membuka surat:
 ```js
 {
   id: "moonflower",
-  model: "cosmos",
-  x: 0.10,
-  z: 0.12,
-  scale: 1.13,
-  yaw: -0.06,
-  lean: -0.045,
+  model: "peony",
+  x: 0.04,
+  z: 0.35,
+  scale: 1.56,
+  yaw: -0.04,
+  lean: -0.03,
   trigger: true,
-  tint: "#fff0f4",
-  delay: 0.0,
+  regal: true,
+  tint: "#f6e4e4",
+  delay: 2.1,
 },
 ```
 
-`model`: cosmos, daisy, atau tulip. `x` ke kiri/kanan; `z` mengubah kedalaman;
+`model`: peony, cosmos, daisy, atau tulip. `regal: true` memberi tepi emas dan
+cahaya di inti; dipakai hanya untuk bunga utama di tengah. `x` ke kiri/kanan; `z` mengubah kedalaman;
 `scale` ukuran; `yaw` dan `lean` dalam radian; `delay` waktu mulai pertumbuhan.
 ID harus unik. Bunga dengan trigger: true selalu dipertahankan pada setiap
 kualitas, termasuk setelah array diurutkan ulang. Bila jumlah trigger melebihi

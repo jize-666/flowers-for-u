@@ -34,7 +34,7 @@ def main():
     if args.vendor_only:
         return 0 if vendor_ready() else 1
     failures = []
-    for name in ["hero-flower", "flower", "tulip"]:
+    for name in ["peony", "hero-flower", "flower", "tulip"]:
         path = ROOT / "static/models" / (name + ".glb")
         try:
             content = path.read_bytes()

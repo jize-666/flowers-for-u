@@ -39,6 +39,8 @@ const vertexPrelude = /* glsl */ `
       float leafGrowth = smoothstep(0.0, 1.0, uLeaves * 1.22 - aPivot.y / uHeight * 0.22);
       float headGrowth = smoothstep(0.35, 0.94, uStem);
       float amount = aPart < 1.5 ? leafGrowth : headGrowth;
+      // Stamens stay tucked inside the bud until the petals part.
+      if (aPart > 2.5) amount *= mix(0.30, 1.0, smoothstep(0.15, 0.85, uBloom));
       p = aPivot + (p - aPivot) * max(0.0001, amount);
       p.y -= aPivot.y * (1.0 - uStem);
     }
@@ -51,6 +53,7 @@ const surfacePrelude = /* glsl */ `
   uniform float uHover;
   uniform float uCall;
   uniform float uVisibility;
+  uniform float uRegal;
   varying float vFlowerGlow;
   varying float vPetal;
   varying float vLeaf;
@@ -234,11 +237,15 @@ function createFlowerMaterial(uniforms) {
       totalEmissiveRadiance += diffuseColor.rgb * (vFlowerGlow + (uHover * 0.12 + uCall) * vPetal);
       // Thin petals catch light along their silhouette.
       totalEmissiveRadiance += diffuseColor.rgb * vPetal * 0.24 * pow(clamp(1.0 - abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.0);
+      // Only the centre flower carries gold along its petal edges and light in its heart.
+      float gilt = smoothstep(0.90, 1.0, max(abs(vDetail.x), vDetail.y)) * smoothstep(0.35, 0.8, vDetail.y);
+      float heartLight = 1.0 - smoothstep(0.0, 0.62, vDetail.y);
+      totalEmissiveRadiance += uRegal * vPetal * (vec3(0.24, 0.14, 0.06) * gilt + vec3(0.20, 0.045, 0.030) * heartLight);
       diffuseColor.a *= uVisibility;
       if (diffuseColor.a < 0.002) discard;
     `);
   };
-  material.customProgramCacheKey = () => "flowers-for-you-v3";
+  material.customProgramCacheKey = () => "flowers-for-you-v5";
   return material;
 }
 
@@ -298,7 +305,7 @@ export class FlowerGarden {
     const uniforms = {
       uTime: this.time, uPhase: { value: phase }, uHeight: { value: template.height },
       uWind: { value: amplitude }, uStem: { value: 0.0001 }, uLeaves: { value: 0 },
-      uBloom: { value: 0 }, uHover: { value: 0 }, uCall: { value: 0 }, uVisibility: { value: visible ? 1 : 0 },
+      uBloom: { value: 0 }, uHover: { value: 0 }, uCall: { value: 0 }, uRegal: { value: definition.regal ? 1 : 0 }, uVisibility: { value: visible ? 1 : 0 },
       uPetalTint: { value: new THREE.Color(definition.tint) },
     };
     const material = createFlowerMaterial(uniforms);
@@ -308,7 +315,7 @@ export class FlowerGarden {
     mesh.frustumCulled = false;
     root.add(mesh);
     const proxy = new THREE.Mesh(this.pickGeometry, this.pickMaterial);
-    proxy.scale.setScalar(definition.model === "tulip" ? 0.43 : 0.73);
+    proxy.scale.setScalar({ tulip: 0.43, peony: 0.92 }[definition.model] ?? 0.73);
     root.add(proxy);
     this.scene.add(root);
     const flower = { definition, root, mesh, proxy, uniforms, phase, amplitude, height: template.height, visible, index };

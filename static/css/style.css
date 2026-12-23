@@ -868,6 +868,19 @@ svg {
   animation: fallback-words-out 4s ease-in-out 6s forwards;
 }
 
+/* Where the garden starts fully open, the centre flower needs this line's space. */
+@media (min-width: 701px) {
+  .fallback-ready .hero-subtitle {
+    visibility: hidden !important;
+  }
+}
+
+@media (min-width: 701px) and (prefers-reduced-motion: reduce) {
+  .hero-subtitle {
+    visibility: hidden !important;
+  }
+}
+
 @keyframes fallback-words-out {
   to {
     opacity: 0;

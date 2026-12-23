@@ -10,8 +10,8 @@ import bpy
 
 ROOT = Path(__file__).resolve().parents[1]
 name = Path(bpy.data.filepath).stem
-if name not in {"hero-flower", "flower", "tulip"}:
-    raise ValueError("Open hero-flower.blend, flower.blend, or tulip.blend first.")
+if name not in {"peony", "hero-flower", "flower", "tulip"}:
+    raise ValueError("Open peony.blend, hero-flower.blend, flower.blend, or tulip.blend first.")
 asset = bpy.data.objects.get("Flower")
 if asset is None:
     raise RuntimeError("Missing Flower root. Keep the supplied asset hierarchy.")

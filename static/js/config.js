@@ -16,6 +16,7 @@ export const CONFIG = Object.freeze({
   groundY: -1.08,
 
   modelPaths: {
+    peony: "/static/models/peony.glb",
     cosmos: "/static/models/hero-flower.glb",
     daisy: "/static/models/flower.glb",
     tulip: "/static/models/tulip.glb",
@@ -90,21 +91,23 @@ export const CONFIG = Object.freeze({
 export const FLOWERS = [
   {
     id: "moonflower",
-    model: "cosmos",
-    x: 0.10,
-    z: 0.12,
-    scale: 1.13,
-    yaw: -0.06,
-    lean: -0.045,
+    model: "peony",
+    x: 0.04,
+    z: 0.35,
+    scale: 1.56,
+    yaw: -0.04,
+    lean: -0.03,
     trigger: true,
-    tint: "#fff0f4",
-    delay: 0.0,
+    regal: true,
+    tint: "#f6e4e4",
+    // Last to open: the garden builds towards it.
+    delay: 2.1,
   },
 
   {
     id: "ivory",
     model: "daisy",
-    x: -2.08,
+    x: -2.38,
     z: 0.23,
     scale: 0.94,
     yaw: 0.20,
@@ -117,7 +120,7 @@ export const FLOWERS = [
   {
     id: "blush",
     model: "cosmos",
-    x: 2.20,
+    x: 2.45,
     z: -0.10,
     scale: 0.90,
     yaw: -0.23,

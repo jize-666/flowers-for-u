@@ -33,7 +33,7 @@ def area(name, location, energy, color, size):
     return obj
 
 
-for name in ["hero-flower", "flower", "tulip"]:
+for name in ["peony", "hero-flower", "flower", "tulip"]:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     model = ROOT / "static" / "models" / f"{name}.glb"
     if not model.exists():
