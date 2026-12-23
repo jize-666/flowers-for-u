@@ -76,9 +76,24 @@ export class LetterController {
       options
     );
 
+    // A tap on a flower opens the letter on pointerup; the browser then sends
+    // that tap's click to the new backdrop. Only close for presses begun there.
+    let pressedBackdrop = false;
+
+    this.dialog.addEventListener(
+      "pointerdown",
+      event => {
+        pressedBackdrop = event.target === this.backdrop;
+      },
+      options
+    );
+
     this.backdrop.addEventListener(
       "click",
-      () => this.close(),
+      () => {
+        if (pressedBackdrop) this.close();
+        pressedBackdrop = false;
+      },
       options
     );
 

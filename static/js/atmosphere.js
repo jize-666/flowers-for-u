@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CONFIG, QUALITY } from "./config.js";
+import { QUALITY } from "./config.js";
 import { seededRandom } from "./utils.js";
 
 export class Atmosphere {
@@ -8,7 +8,6 @@ export class Atmosphere {
     this.random = seededRandom(2007);
     this.uniforms = { uTime: { value: 0 }, uOpacity: { value: 0 }, uFocus: { value: 1 }, uDpr: { value: 1 } };
     this.createParticles();
-    this.createGrass();
     this.setQuality(quality);
   }
 
@@ -57,67 +56,19 @@ export class Atmosphere {
     this.scene.add(this.particles);
   }
 
-  createGrass() {
-    const positions = [], indices = [];
-    const rows = 11;
-    for (let i = 0; i < rows; i += 1) {
-      const t = i / (rows - 1);
-      const width = 0.018 * (1 - t) + 0.0001;
-      positions.push(-width + t * t * 0.15, t, 0, t * t * 0.15, t, 0.014 * Math.sin(t * Math.PI), width + t * t * 0.15, t, 0);
-      if (i < rows - 1) {
-        for (let col = 0; col < 2; col += 1) {
-          const a = i * 3 + col;
-          indices.push(a, a + 3, a + 1, a + 1, a + 3, a + 4);
-        }
-      }
-    }
-    this.grassGeometry = new THREE.BufferGeometry();
-    this.grassGeometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    this.grassGeometry.setIndex(indices);
-    this.grassGeometry.computeVertexNormals();
-    this.grassGrowth = { value: 0.001 };
-    this.grassTime = { value: 0 };
-    this.grassMaterial = new THREE.MeshStandardMaterial({ color: 0x829c79, roughness: 0.63, side: THREE.DoubleSide });
-    this.grassMaterial.onBeforeCompile = shader => {
-      shader.uniforms.uGrowth = this.grassGrowth;
-      shader.uniforms.uTime = this.grassTime;
-      shader.vertexShader = `uniform float uGrowth; uniform float uTime;\n` + shader.vertexShader;
-      shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", `
-        #include <begin_vertex>
-        transformed.y *= uGrowth;
-        transformed.x += position.y * position.y * sin(uTime * 0.55 + instanceMatrix[3].x * 0.8) * 0.04;
-      `);
-    };
-    this.grass = new THREE.InstancedMesh(this.grassGeometry, this.grassMaterial, QUALITY.high.grass);
-    const dummy = new THREE.Object3D();
-    const color = new THREE.Color();
-    for (let i = 0; i < QUALITY.high.grass; i += 1) {
-      dummy.position.set((this.random() - 0.5) * 12, CONFIG.groundY - 0.035, (this.random() - 0.5) * 4);
-      dummy.rotation.set(0, this.random() * Math.PI, (this.random() - 0.5) * 0.50);
-      dummy.scale.set(0.8 + this.random() * 0.9, 0.35 + this.random() * 1.1, 1);
-      dummy.updateMatrix();
-      this.grass.setMatrixAt(i, dummy.matrix);
-      color.setHSL(0.30 + this.random() * 0.08, 0.23, 0.17 + this.random() * 0.12);
-      this.grass.setColorAt(i, color);
-    }
-    this.grass.frustumCulled = false;
-    this.scene.add(this.grass);
-  }
-
   setQuality(name) {
     const profile = QUALITY[name];
     this.particleGeometry.setDrawRange(0, profile.particles);
-    this.grass.count = profile.grass;
     this.uniforms.uDpr.value = Math.min(devicePixelRatio || 1, profile.dpr);
   }
 
   update(time, reducedMotion) {
     this.uniforms.uTime.value = reducedMotion ? 0 : time;
-    this.grassTime.value = reducedMotion ? 0 : time;
   }
 
   dispose() {
-    this.scene.remove(this.particles, this.grass);
-    [this.particleGeometry, this.particleMaterial, this.grassGeometry, this.grassMaterial].forEach(resource => resource.dispose());
+    this.scene.remove(this.particles);
+    this.particleGeometry.dispose();
+    this.particleMaterial.dispose();
   }
 }

@@ -19,6 +19,7 @@ const vertexPrelude = /* glsl */ `
   uniform float uBloom;
   uniform vec3 uPetalTint;
   varying float vFlowerGlow;
+  varying float vPetal;
 
   vec2 flowerWind() {
     float a = sin(uTime * 0.68 + uPhase) + 0.34 * sin(uTime * 1.07 + uPhase * 1.8);
@@ -125,29 +126,35 @@ function createFlowerMaterial(uniforms) {
       #include <color_vertex>
       vColor *= mix(vec3(1.0), uPetalTint, step(1.5, aPart));
       vFlowerGlow = aGlow;
+      vPetal = step(1.5, aPart) * step(aPart, 2.5);
     `);
     shader.vertexShader = shader.vertexShader.replace("#include <beginnormal_vertex>", `
       #include <beginnormal_vertex>
-      if (aPart > 1.5 && aPart < 2.5) objectNormal = normalize(mix(aBudNormal, normal, uBloom));
+      if (aPart > 1.5 && aPart < 2.5) {
+        vec3 blended = mix(aBudNormal, normal, uBloom);
+        objectNormal = length(blended) > 0.001 ? normalize(blended) : vec3(0.0, 1.0, 0.0);
+      }
       vec3 unbent = grownPosition(position);
       vec2 derivative = 2.0 * max(0.0, unbent.y) / uHeight * flowerWind();
       objectNormal.y -= derivative.x * objectNormal.x + derivative.y * objectNormal.z;
-      objectNormal = normalize(objectNormal);
+      objectNormal /= max(0.0001, length(objectNormal));
     `);
     shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", `
       vec3 transformed = grownPosition(position);
       float h = max(0.0, transformed.y / uHeight);
       transformed.xz += h * h * uHeight * flowerWind();
     `);
-    shader.fragmentShader = `uniform float uHover; uniform float uVisibility; varying float vFlowerGlow;\n` + shader.fragmentShader;
+    shader.fragmentShader = `uniform float uHover; uniform float uCall; uniform float uVisibility; varying float vFlowerGlow; varying float vPetal;\n` + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", `
       #include <emissivemap_fragment>
-      totalEmissiveRadiance += vColor * (vFlowerGlow + uHover * 0.12);
+      totalEmissiveRadiance += vColor * (vFlowerGlow + (uHover * 0.12 + uCall) * vPetal);
+      // Thin petals catch light along their silhouette.
+      totalEmissiveRadiance += vColor * vPetal * 0.20 * pow(clamp(1.0 - abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.0);
       diffuseColor.a *= uVisibility;
       if (diffuseColor.a < 0.002) discard;
     `);
   };
-  material.customProgramCacheKey = () => "flowers-for-you-v1";
+  material.customProgramCacheKey = () => "flowers-for-you-v2";
   return material;
 }
 
@@ -207,7 +214,7 @@ export class FlowerGarden {
     const uniforms = {
       uTime: this.time, uPhase: { value: phase }, uHeight: { value: template.height },
       uWind: { value: amplitude }, uStem: { value: 0.0001 }, uLeaves: { value: 0 },
-      uBloom: { value: 0 }, uHover: { value: 0 }, uVisibility: { value: visible ? 1 : 0 },
+      uBloom: { value: 0 }, uHover: { value: 0 }, uCall: { value: 0 }, uVisibility: { value: visible ? 1 : 0 },
       uPetalTint: { value: new THREE.Color(definition.tint) },
     };
     const material = createFlowerMaterial(uniforms);
@@ -256,6 +263,8 @@ export class FlowerGarden {
       const { uniforms, height } = flower;
       const amplitude = this.reducedMotion ? 0 : flower.amplitude * this.wind.multiplier;
       uniforms.uWind.value = amplitude;
+      // Letter flowers breathe light, so they can be found without instructions.
+      if (flower.definition.trigger) uniforms.uCall.value = uniforms.uBloom.value * (0.07 + 0.07 * Math.sin(time * 1.5 + flower.index * 1.7));
       const growth = uniforms.uStem.value;
       const offset = windOffset(this.time.value, flower.phase, amplitude, height, growth);
       flower.proxy.position.set(offset.x, height * growth, offset.z);

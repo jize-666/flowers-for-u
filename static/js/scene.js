@@ -15,7 +15,7 @@ export class GardenScene {
     this.parallax = { value: 1 };
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(CONFIG.background);
-    this.scene.fog = new THREE.FogExp2(CONFIG.background, 0.035);
+    this.scene.fog = new THREE.FogExp2(CONFIG.horizon, 0.035);
     this.camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, innerWidth / innerHeight, 0.1, 80);
     this.rig = new THREE.Group();
     this.rig.add(this.camera);
@@ -42,7 +42,8 @@ export class GardenScene {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.35;
     this.renderer.setClearColor(CONFIG.background);
-    this.composer = new EffectComposer(this.renderer);
+    // The composer draws off-screen, where the canvas antialias flag has no effect.
+    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), CONFIG.bloom.strength, CONFIG.bloom.radius, CONFIG.bloom.threshold);
     this.composer.addPass(this.bloom);

@@ -6,7 +6,7 @@ export function applyContent() {
   const words = document.querySelectorAll(".hero-word");
   words[0].textContent = CONTENT.heading;
   words[1].textContent = CONTENT.headingAccent;
-  document.querySelector(".hero-eyebrow").textContent = CONTENT.eyebrow;
   document.querySelector(".hero-subtitle").textContent = CONTENT.subtitle;
   document.querySelector("#garden-hint span").textContent = CONTENT.hint;
+  document.querySelector(".footer-line").textContent = CONTENT.farewell;
 }

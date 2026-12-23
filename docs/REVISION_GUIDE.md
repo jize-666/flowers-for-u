@@ -6,7 +6,7 @@ setelah mengganti GLB. Simpan salinan project sebelum menjalankan generator aset
 
 ## Judul halaman
 
-Ubah `CONTENT.heading`, `headingAccent`, `eyebrow`, `subtitle`, dan `hint`.
+Ubah `CONTENT.heading`, `headingAccent`, `subtitle`, `hint`, dan `farewell`.
 Semua teks itu dipasang oleh `content.js` pada mode 3D maupun mode ringan.
 
 ## Pesan dan tampilan surat

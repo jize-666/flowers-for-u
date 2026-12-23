@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { GardenScene } from "./scene.js";
 import { FlowerGarden } from "./flowers.js";
 import { Atmosphere } from "./atmosphere.js";
+import { Meadow } from "./meadow.js";
 import { FlowerInteraction } from "./interaction.js";
 import { LetterController } from "./letter.js";
 import { GardenAudio } from "./audio.js";
@@ -14,7 +15,7 @@ export async function start({ progress = () => {} } = {}) {
   const canvas = document.querySelector("#garden-canvas");
   const media = matchMedia("(prefers-reduced-motion: reduce)");
   const state = { phase: "loading", quality: matchMedia("(pointer: coarse)").matches || innerWidth < 650 ? "low" : "high", automaticQuality: true, motion: !media.matches };
-  let scene, garden, atmosphere, interaction, letter, audio;
+  let scene, garden, meadow, atmosphere, interaction, letter, audio;
   let frame = 0;
   let intro;
   let disposed = false;
@@ -45,6 +46,7 @@ export async function start({ progress = () => {} } = {}) {
     audio?.dispose();
     garden?.dispose();
     atmosphere?.dispose();
+    meadow?.dispose();
     scene?.dispose();
   }
 
@@ -52,7 +54,9 @@ export async function start({ progress = () => {} } = {}) {
     scene = new GardenScene(canvas, state.quality, media.matches);
     const templates = await FlowerGarden.load(value => progress(0.12 + value * 0.80));
     garden = new FlowerGarden(scene.scene, templates, state.quality, media.matches);
+    meadow = new Meadow(scene.scene, state.quality);
     atmosphere = new Atmosphere(scene.scene, state.quality);
+    const letterFlowers = garden.flowers.filter(flower => flower.definition.trigger);
     audio = new GardenAudio(gsap);
     letter = new LetterController({
       gsap, reducedMotion: media.matches,
@@ -105,7 +109,7 @@ export async function start({ progress = () => {} } = {}) {
       announce(notice.textContent);
     }, options);
     canvas.addEventListener("webglcontextrestored", () => location.reload(), options);
-    window.addEventListener("resize", () => { scene.resize(); atmosphere.setQuality(state.quality); }, options);
+    window.addEventListener("resize", () => { scene.resize(); meadow.setQuality(state.quality); atmosphere.setQuality(state.quality); }, options);
     window.addEventListener("pointermove", event => {
       scene.pointer.x = event.clientX / innerWidth * 2 - 1;
       scene.pointer.y = -(event.clientY / innerHeight * 2 - 1);
@@ -122,6 +126,7 @@ export async function start({ progress = () => {} } = {}) {
       state.quality = name;
       scene.setQuality(name);
       garden.setQuality(name, gsap);
+      meadow.setQuality(name);
       atmosphere.setQuality(name);
       qualityTime = elapsed;
       sampleDuration = 0;
@@ -182,20 +187,20 @@ export async function start({ progress = () => {} } = {}) {
             flower.uniforms.uLeaves.value = 0;
             flower.uniforms.uBloom.value = 0;
           });
-          atmosphere.grassGrowth.value = 0.001;
+          meadow.growth.value = 0;
         }, [], 0.36);
         intro.to(canvas, { opacity: 1, duration: 0.8 }, start);
       } else {
-        gsap.set(".hero-word, .hero-eyebrow, .hero-subtitle, .hero-rule", { autoAlpha: 0, y: media.matches ? 0 : 14 });
+        gsap.set(".hero-word, .hero-subtitle", { autoAlpha: 0, y: media.matches ? 0 : 14 });
         intro.to(".hero-word", { autoAlpha: 1, y: 0, duration: 1.8, stagger: 0.18, ease: "power3.out" }, 0.35);
-        intro.to(".hero-eyebrow, .hero-subtitle, .hero-rule", { autoAlpha: 1, y: 0, duration: 1.6, stagger: 0.13, ease: "sine.out" }, 0.65);
+        intro.to(".hero-subtitle", { autoAlpha: 1, y: 0, duration: 1.6, ease: "sine.out" }, 0.65);
         if (!media.matches) {
           scene.camera.position.z += 1.0;
           intro.to(scene.camera.position, { z: CONFIG.camera.z, duration: 6.2, ease: "sine.inOut", onUpdate: () => scene.camera.lookAt(scene.controls.target) }, 0);
         }
       }
       garden.grow(intro, start + 0.20);
-      intro.to(atmosphere.grassGrowth, { value: 1, duration: 3.8, ease: "sine.inOut" }, start + 0.3);
+      intro.to(meadow.growth, { value: 1, duration: 5.2, ease: "sine.inOut" }, start + 0.3);
       intro.to(atmosphere.uniforms.uOpacity, { value: 1, duration: 3 }, start + 0.15);
       if (media.matches) intro.progress(1);
     }
@@ -213,6 +218,7 @@ export async function start({ progress = () => {} } = {}) {
       garden.update(elapsed);
       atmosphere.update(elapsed, media.matches);
       scene.update(delta, state.motion);
+      meadow.update(media.matches ? 0 : elapsed, letterFlowers);
       interaction.update();
       scene.render(delta);
       if (state.automaticQuality && state.motion && state.phase === "exploring" && elapsed - sampleWarmup > 8 && elapsed - qualityTime > 12) {

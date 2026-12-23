@@ -16,7 +16,8 @@ tidak dimasukkan ke dalam ZIP.
 - `night-garden.mp3`, `night-garden.ogg`: dua encoding ambience yang sama.
 - `sprite.svg`, `favicon.svg`: ikon geometris original.
 
-Tidak ada file font yang dibundel. CSS menggunakan Georgia/Times dan system
+Tidak ada file font yang dibundel. Font Newsreader, La Belle
+Aurore dan Figtree dimuat dari Google Fonts, dengan cadangan Georgia dan system
 sans-serif yang tersedia pada perangkat pengguna. Hasil tipografi dapat sedikit
 berbeda antar sistem operasi.
 

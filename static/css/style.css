@@ -6,8 +6,9 @@
   --rose: #d8bbc5;
   --paper: #efe7d8;
   --paper-ink: #4c5147;
-  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --sans: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --hand: "La Belle Aurore", "Segoe Script", cursive;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
@@ -162,30 +163,8 @@ svg {
   top: 34px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   z-index: 6;
-}
-
-.brand {
-  display: inline-flex;
-  gap: 13px;
-  align-items: center;
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: .24em;
-}
-
-.brand-flower {
-  width: 31px;
-  height: 31px;
-  color: #c9cebd;
-  stroke-width: 1.05;
-}
-
-.brand-for {
-  opacity: .48;
-  font-size: 8px;
-  margin: 0 2px;
 }
 
 .header-note {
@@ -206,34 +185,29 @@ svg {
 }
 
 .hero {
+  /* Golden section: the words sit in the upper 38.2%, the garden fills 61.8%. */
+  --title: clamp(33px, min(4.6vw, 7.6vh), 68px);
   position: fixed;
-  top: 13%;
-  left: 50%;
-  width: min(720px, 82vw);
-  transform: translateX(-50%);
+  inset: 0 0 auto;
+  height: 38.2%;
+  padding: 0 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
   text-align: center;
   z-index: 4;
   pointer-events: none;
-}
-
-.hero-eyebrow {
-  margin: 0 0 16px;
-  color: #a8b1a7;
-  font-family: var(--sans);
-  font-size: 8px;
-  font-weight: 500;
-  line-height: 1.6;
-  letter-spacing: .22em;
 }
 
 .hero-title {
   margin: 0;
   color: #eee7dc;
   font-family: var(--serif);
-  font-size: clamp(42px, 4.5vw, 64px);
+  font-size: var(--title);
   font-weight: 400;
-  line-height: .98;
-  letter-spacing: -.036em;
+  line-height: 1;
+  letter-spacing: -.026em;
 }
 
 .hero-word {
@@ -241,28 +215,21 @@ svg {
 }
 
 .hero-title em {
-  margin-top: 2px;
   color: var(--rose);
-  font-family: inherit;
-  font-size: .94em;
-  font-weight: 400;
-  font-style: italic;
-  line-height: 1;
-  letter-spacing: -.041em;
+  font-family: var(--hand);
+  font-size: 1.02em;
+  font-style: normal;
+  line-height: 1.25;
+  letter-spacing: 0;
 }
 
 .hero-subtitle {
-  margin: 17px 0 0;
-  color: #969f99;
-  font-family: var(--sans);
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 1.6;
-  letter-spacing: .055em;
-}
-
-.hero-rule {
-  display: none;
+  margin: calc(var(--title) * .236) 0 0;
+  color: #c3cbc2;
+  font-family: var(--serif);
+  /* Title divided by 1.618 squared. */
+  font-size: max(15px, calc(var(--title) * .382));
+  line-height: 1.45;
 }
 
 .site-footer {
@@ -277,20 +244,11 @@ svg {
   gap: 16px;
 }
 
-.footer-dedication {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 8px;
-  letter-spacing: .23em;
-  color: #87958d;
-}
-
-.tiny-line {
-  width: 24px;
-  height: 1px;
-  background: currentColor;
-  opacity: .45;
+.footer-line {
+  margin: 0;
+  font: 15px/1.4 var(--serif);
+  color: #a9b3a8;
+  text-shadow: 0 1px 8px #04090b;
 }
 
 .garden-controls {
@@ -422,15 +380,10 @@ svg {
   pointer-events: none;
 }
 
-.garden-hint svg {
-  width: 13px;
-  height: 13px;
-  color: #e0cdb0;
-}
-
 .garden-hint span {
-  font: italic 13px Georgia, serif;
-  letter-spacing: .025em;
+  font: 21px/1.3 var(--hand);
+  color: #f0dfc4;
+  text-shadow: 0 1px 10px #04090b, 0 0 3px #04090b;
 }
 
 .skip-intro {
@@ -439,7 +392,7 @@ svg {
   bottom: 14%;
   left: 50%;
   transform: translateX(-50%);
-  font: italic 13px Georgia, serif;
+  font: 21px var(--hand);
   color: #b9c2b3;
   border: 0;
   background: transparent;
@@ -541,7 +494,7 @@ svg {
 }
 
 .loading-title {
-  font: 25px Georgia, serif;
+  font: 25px var(--serif);
   letter-spacing: -.04em;
   color: #e5dfd3;
   margin: 26px 0 14px;
@@ -713,8 +666,7 @@ svg {
 
 .letter-heading h2 {
   margin: 0;
-  font: italic 37px/1.2 Georgia, "Times New Roman", serif;
-  letter-spacing: -.045em;
+  font: 37px/1.2 var(--hand);
   color: #535946;
 }
 
@@ -728,7 +680,7 @@ svg {
 
 .letter-copy {
   position: relative;
-  font: 20px/1.85 Georgia, "Times New Roman", serif;
+  font: 20px/1.85 var(--serif);
   letter-spacing: -.018em;
 }
 
@@ -793,8 +745,7 @@ svg {
 .letter-signature {
   margin: 28px 0 25px;
   color: #7b8063;
-  font: italic 22px Georgia, serif;
-  letter-spacing: -.04em;
+  font: 30px/1.2 var(--hand);
 }
 
 .letter-bottom {
@@ -930,37 +881,7 @@ svg {
   }
 }
 
-@media (min-aspect-ratio: 19/10) {
-  .hero {
-    top: 11.5%;
-  }
-
-  .hero-title {
-    font-size: clamp(40px, 7.5vh, 60px);
-  }
-
-  .hero-eyebrow {
-    margin-bottom: 13px;
-  }
-
-  .hero-subtitle {
-    margin-top: 14px;
-  }
-}
-
 @media (max-height: 740px) and (min-width: 701px) {
-  .hero {
-    top: 11.5%;
-  }
-
-  .hero-title {
-    font-size: 48px;
-  }
-
-  .hero-subtitle {
-    margin-top: 13px;
-  }
-
   .site-header {
     top: 24px;
   }
@@ -987,63 +908,8 @@ svg {
     right: 24px;
   }
 
-  .brand {
-    gap: 9px;
-    font-size: 8px;
-    letter-spacing: .18em;
-  }
-
-  .brand-flower {
-    width: 25px;
-    height: 25px;
-  }
-
-  .brand-for {
-    font-size: 7px;
-  }
-
-  .header-note {
-    font-size: 0;
-    gap: 0;
-  }
-
-  .status-dot {
-    width: 5px;
-    height: 5px;
-  }
-
-  .hero {
-    top: 17%;
-    left: 50%;
-    width: calc(100% - 48px);
-    transform: translateX(-50%);
-  }
-
-  .hero-eyebrow {
-    max-width: 290px;
-    margin: 0 auto 13px;
-    font-size: 6.5px;
-    line-height: 1.6;
-    letter-spacing: .16em;
-  }
-
-  .hero-title {
-    font-size: clamp(30px, 8.7vw, 38px);
-    line-height: 1;
-    letter-spacing: -.032em;
-  }
-
-  .hero-title em {
-    margin-top: 1px;
-    font-size: .96em;
-    letter-spacing: -.036em;
-  }
-
-  .hero-subtitle {
-    margin-top: 13px;
-    font-size: 10px;
-    line-height: 1.55;
-    letter-spacing: .04em;
+  .site-header {
+    display: none;
   }
 
   .garden-hint {
@@ -1051,31 +917,13 @@ svg {
   }
 
   .garden-hint span {
-    font-size: 12px;
-  }
-
-  .garden-hint svg {
-    width: 11px;
-    height: 11px;
+    font-size: 21px;
   }
 
   .site-footer {
     left: 22px;
     right: 19px;
     bottom: calc(22px + var(--safe-bottom));
-  }
-
-  .footer-dedication {
-    font-size: 6px;
-    letter-spacing: .14em;
-    max-width: 115px;
-    line-height: 1.8;
-    gap: 7px;
-  }
-
-  .tiny-line {
-    width: 12px;
-    flex: 0 0 12px;
   }
 
   .icon-button {
@@ -1132,7 +980,7 @@ svg {
   }
 
   .letter-signature {
-    font-size: 21px;
+    font-size: 28px;
     margin-top: 32px;
   }
 

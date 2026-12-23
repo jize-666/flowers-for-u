@@ -179,7 +179,7 @@ Musik tidak autoplay saat halaman dimuat. Pengunjung memulai lewat Begin
 atau Resume dengan pilihan With soft ambience aktif. Tersedia mute dan volume.
 Saat tab ditinggalkan, cerita dan musik berhenti; Play melanjutkan keduanya.
 
-Instrument Serif dan Inter diminta lewat Google Fonts di HTML. Tidak ada file
+Newsreader, La Belle Aurore dan Figtree diminta lewat Google Fonts di HTML. Tidak ada file
 font dibundel. Bila font tidak tersedia, halaman memakai Georgia dan font UI
 sistem. Preview offline memakai fallback tersebut.
 

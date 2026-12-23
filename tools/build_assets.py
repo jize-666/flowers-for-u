@@ -155,23 +155,35 @@ def leaf(asset, name, y, angle, length, width):
     asset.mesh(name, vertices, grid_faces(rows, cols), colors, 1, (0, y, 0))
 
 
-def petal(asset, name, height, angle, length, width, layer, base, tip, kind="cosmos"):
+def petal(asset, name, height, angle, length, width, layer, base, tip, kind="cosmos", rng=random):
     vertices, closed, colors = [], [], []
     rows, cols = 25, 15
+    # No two petals of a real flower match in length, droop or twist.
+    angle += rng.uniform(-0.07, 0.07)
+    length *= rng.uniform(0.92, 1.05)
+    droop = rng.uniform(-0.05, 0.05)
+    twist = rng.uniform(-0.07, 0.07)
+    phase = rng.uniform(0, TAU)
     for i in range(rows):
         t = i / (rows - 1)
         for j in range(cols):
             s = j / (cols - 1) * 2 - 1
+            arch = math.sin(math.pi * t)
             if kind == "tulip":
                 w = width * max(0.001, math.sin(math.pi * t * 0.92)) ** 0.62
                 radius = 0.09 + length * 0.52 * math.sin(t * math.pi * 0.63)
                 y = height + length * t * 0.95
             else:
-                w = width * max(0.001, math.sin(math.pi * t)) ** (0.58 if kind == "cosmos" else 0.46)
-                radius = 0.07 + length * t - 0.02 * math.cos(s * 7 * math.pi) * t ** 10
-                y = height + layer * 0.045 + 0.23 * t * t - 0.08 * math.sin(math.pi * t) + 0.09 * s * s * math.sin(math.pi * t)
+                # Narrow claw, widest near two thirds, then a broad rounded tip.
+                w = width * (0.16 + 0.84 * math.sin(math.pi * min(1, t * 0.76)) ** (1.25 if kind == "cosmos" else 1.0))
+                w *= math.sqrt(max(0.0, 1 - max(0.0, (t - 0.80) / 0.20) ** 2 * 0.40))
+                notch = 0.016 * math.cos(s * 3 * math.pi) * t ** 9 if kind == "cosmos" else 0.0
+                radius = 0.07 + length * (t - 0.10 * abs(s) ** 2.4 * t ** 5) + notch
+                y = height + layer * 0.055 + 0.23 * t * t - 0.08 * arch + 0.09 * s * s * arch
+                y += droop * t * t - 0.10 * t ** 4 + twist * s * t
+                y += 0.020 * math.sin(s * 5 + phase) * t ** 3
             tangential = w * s
-            y += 0.009 * math.cos(s * 8 * math.pi) * math.sin(math.pi * t)
+            y += 0.007 * math.cos(s * 6 * math.pi) * arch
             x = radius * math.cos(angle) - tangential * math.sin(angle)
             z = radius * math.sin(angle) + tangential * math.cos(angle)
             vertices.append((x, y, z))
@@ -180,10 +192,10 @@ def petal(asset, name, height, angle, length, width, layer, base, tip, kind="cos
             closed.append((bud_r * math.cos(angle) - bud_t * math.sin(angle),
                            height + layer * 0.025 + t * length * 0.95,
                            bud_r * math.sin(angle) + bud_t * math.cos(angle)))
-            vein = 0.055 * math.cos(s * 7 * math.pi) * math.sin(t * math.pi)
-            fade = max(0, min(1, 0.20 + 0.80 * t + vein))
+            vein = 0.10 * math.cos(s * 7 * math.pi) * arch
+            fade = max(0, min(1, 0.04 + 1.02 * t ** 0.85 + vein))
             colors.append(mix(linear(base), linear(tip), fade))
-    asset.mesh(name, vertices, grid_faces(rows, cols), colors, 2, (0, height, 0), closed, 0.08)
+    asset.mesh(name, vertices, grid_faces(rows, cols), colors, 2, (0, height, 0), closed, 0.05)
 
 
 def sphere(asset, name, center, radius, color, part=3, emission=0.65, squash=1):
@@ -227,18 +239,20 @@ def flower(path, kind, height=3.15):
     leaf(asset, "Leaf_Lower_Right", height * 0.37, 0.15, 0.91, 0.19)
     leaf(asset, "Leaf_Upper_Left", height * 0.57, math.pi * 1.1, 0.75, 0.135)
     leaf(asset, "Leaf_Upper_Right", height * 0.72, -0.25, 0.57, 0.11)
+    rng = random.Random(kind)
     if kind == "cosmos":
-        for layer, count, length, width in [(0, 9, 0.77, 0.28), (1, 7, 0.56, 0.23)]:
+        for layer, count, length, width in [(0, 9, 0.80, 0.25), (1, 8, 0.62, 0.20), (2, 6, 0.42, 0.15)]:
             for k in range(count):
-                petal(asset, f"Petal_{layer}_{k:02}", height, k / count * TAU + layer * 0.30, length, width, layer, "c486a1", "fff2ea")
+                petal(asset, f"Petal_{layer}_{k:02}", height, k / count * TAU + layer * 0.30, length, width, layer, "a3476f", "fbdfe2", rng=rng)
     elif kind == "daisy":
-        for k in range(11):
-            petal(asset, f"Petal_0_{k:02}", height, k / 11 * TAU, 0.72, 0.17, 0, "d6c3bf", "fff8e7", "daisy")
+        for layer, count, length in [(0, 14, 0.74), (1, 11, 0.62)]:
+            for k in range(count):
+                petal(asset, f"Petal_{layer}_{k:02}", height, k / count * TAU + layer * 0.2, length, 0.135, layer, "cf9f8c", "fff6e4", "daisy", rng)
     else:
         for k in range(6):
-            petal(asset, f"Petal_0_{k:02}", height, k / 6 * TAU, 0.59, 0.27, 0, "a65375", "f3bdd0", "tulip")
+            petal(asset, f"Petal_0_{k:02}", height, k / 6 * TAU, 0.59, 0.27, 0, "8c3560", "f6b9cd", "tulip", rng)
     sphere(asset, "Receptacle", (0, height + 0.035, 0), 0.165, "8e7651", squash=0.36, emission=0.12)
-    pollen(asset, height, 31 if kind != "tulip" else 14)
+    pollen(asset, height, 60 if kind != "tulip" else 14)
     asset.save(path)
 
 

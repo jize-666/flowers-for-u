@@ -3,39 +3,39 @@
   "assets": [
     {
       "path": "static/models/fallback-positions.json",
-      "bytes": 5234,
-      "sha256": "572ff973f394d5ed915b91472fe5d0a6571c6dc1cde99dd7d19be940857dfbb8"
+      "bytes": 6508,
+      "sha256": "93967375541b0b76ee666404b852bfeaa83ddeefda55fce49aed29b3555f4864"
     },
     {
       "path": "static/models/flower.glb",
-      "bytes": 492476,
-      "sha256": "2beb496a3f63b448117f12951c4854b80b314831a194fcb9e32a45f867822eae",
-      "triangles": 11208,
-      "morph_meshes": 11
+      "bytes": 995100,
+      "sha256": "90d5ce7370cba7d7e574b6539d574dbc60579d2b4a215cc9f2f2c915c356848b",
+      "triangles": 22008,
+      "morph_meshes": 25
     },
     {
       "path": "static/models/hero-flower.glb",
-      "bytes": 652884,
-      "sha256": "df3908f2f5c01a0d3f1faa3d0ea8b23315e856af012fec1bf4a79362d214a29a",
-      "triangles": 14568,
-      "morph_meshes": 16
+      "bytes": 930968,
+      "sha256": "41c79c0914c3fc7014d432ac5c7e71f0f5d2a120031daf476591c41ec7963174",
+      "triangles": 20664,
+      "morph_meshes": 23
     },
     {
       "path": "static/models/tulip.glb",
-      "bytes": 301172,
-      "sha256": "ad83d84989a0c944149cd6c3a1207fbb43fe4ef7c280d7d90d3a05b114c4503f",
+      "bytes": 301272,
+      "sha256": "8b9329c4b7388fa196b2fdcdb15d8eff14d663de2bcbc73023713640f0cdfc6e",
       "triangles": 7032,
       "morph_meshes": 6
     },
     {
       "path": "static/textures/garden-desktop.webp",
-      "bytes": 93432,
-      "sha256": "56c9e562be592e34a57eb4959b679cee99f5c4a47bc515f6662a7bfc51a4cfe8"
+      "bytes": 263644,
+      "sha256": "dc9aa2ed09fbf60132d7c8c4fe4d803c62437fde96d83c3783732b3144968ad6"
     },
     {
       "path": "static/textures/garden-mobile.webp",
-      "bytes": 79754,
-      "sha256": "6db275e949ca170b3bd4a569314b5e1a2ab9dc72a654d7d58a0271be93ea6e2e"
+      "bytes": 122234,
+      "sha256": "2aa179eaf2c562a8fa715af5609bf86fff2875047ef2677fe17081f676a135de"
     },
     {
       "path": "static/textures/grain.png",

@@ -2,16 +2,17 @@ export const CONTENT = Object.freeze({
   title: "Flowers for you.",
   heading: "A quiet little place,",
   headingAccent: "made for you.",
-  eyebrow: "SOMETHING SMALL. SOMETHING MADE WITH CARE.",
-  hint: "Some flowers keep a little secret.",
-  subtitle: "Built gently, meant to be felt.",
+  hint: "Touch the ones that glow.",
+  subtitle: "For the days you need somewhere soft to land.",
   letterTitle: "Between the petals",
   message: "I don’t know if words can always explain everything. So I made this little place instead — a place you can return to whenever you want, and remember that there was once someone who thought of you in this much detail.",
   signature: "Always yours.",
+  farewell: "Stay a while.",
 });
 
 export const CONFIG = Object.freeze({
   background: "#070e11",
+  horizon: "#15272b",
   groundY: -1.08,
 
   modelPaths: {
@@ -296,7 +297,7 @@ export const FLOWERS = [
   {
     id: "d18",
     model: "tulip",
-    x: -0.37,
+    x: -1.62,
     z: 1.84,
     scale: 0.36,
     yaw: 0.41,
@@ -316,30 +317,49 @@ export const FLOWERS = [
     tint: "#edd3e7",
     delay: 1.99,
   },
+
+  // Back rows: they give the bouquet depth.
+  { id: "d20", model: "cosmos", x: -1.55, z: -1.35, scale: 0.82, yaw: -0.3, lean: -0.12, tint: "#f0c3d6", delay: 1.2 },
+  { id: "d21", model: "daisy", x: 1.62, z: -1.55, scale: 0.86, yaw: 0.07, lean: -0.07, tint: "#fff0d6", delay: 1.37 },
+  { id: "d22", model: "tulip", x: -0.62, z: -1.7, scale: 0.98, yaw: -0.16, lean: -0.02, tint: "#f3b7cd", delay: 1.54 },
+  { id: "d23", model: "cosmos", x: 5.5, z: -2.5, scale: 0.74, yaw: 0.21, lean: 0.03, tint: "#e8bfd6", delay: 1.71 },
+  { id: "d24", model: "cosmos", x: -5.6, z: -2.4, scale: 0.8, yaw: -0.02, lean: 0.08, tint: "#f1cede", delay: 1.88 },
+  { id: "d25", model: "tulip", x: 2.05, z: -3.3, scale: 1.0, yaw: -0.25, lean: -0.11, tint: "#d9b2e0", delay: 2.05 },
+  { id: "d26", model: "daisy", x: -2.75, z: -3.6, scale: 0.92, yaw: 0.12, lean: -0.06, tint: "#e2e4f2", delay: 1.2 },
+  { id: "d27", model: "cosmos", x: 0.25, z: -4.2, scale: 0.98, yaw: -0.11, lean: -0.01, tint: "#dba9c4", delay: 1.37 },
+  { id: "d28", model: "tulip", x: 5.05, z: -0.2, scale: 0.55, yaw: 0.26, lean: 0.04, tint: "#f2bfd1", delay: 1.54 },
+  { id: "d29", model: "tulip", x: -5.1, z: -0.1, scale: 0.58, yaw: 0.03, lean: 0.09, tint: "#e2c1ea", delay: 1.71 },
+  { id: "d30", model: "daisy", x: 6.7, z: -3.8, scale: 0.86, yaw: -0.2, lean: -0.1, tint: "#e8dfc8", delay: 1.88 },
+  { id: "d31", model: "daisy", x: -6.8, z: -3.9, scale: 0.88, yaw: 0.17, lean: -0.05, tint: "#dfe6ea", delay: 2.05 },
+  { id: "d32", model: "tulip", x: 3.9, z: -4.4, scale: 0.98, yaw: -0.06, lean: 0.0, tint: "#e6abc6", delay: 1.2 },
+  { id: "d33", model: "cosmos", x: -4.4, z: -4.8, scale: 0.96, yaw: -0.29, lean: 0.05, tint: "#d6aecb", delay: 1.37 },
 ];
 
 export const QUALITY = Object.freeze({
   high: {
     dpr: 1.75,
-    flowers: 19,
+    flowers: 33,
     particles: 160,
-    grass: 100,
+    grass: 16000,
+    wildflowers: 420,
     bloom: true,
   },
 
   medium: {
     dpr: 1.35,
-    flowers: 16,
+    flowers: 26,
     particles: 95,
-    grass: 70,
+    grass: 9000,
+    wildflowers: 280,
     bloom: true,
   },
 
   low: {
-    dpr: 1,
-    flowers: 12,
+    dpr: 1.5,
+    flowers: 19,
     particles: 45,
-    grass: 40,
+    grass: 5500,
+    wildflowers: 300,
     bloom: false,
   },
 });
