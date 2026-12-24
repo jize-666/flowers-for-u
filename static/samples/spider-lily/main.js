@@ -3,8 +3,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { SpiderLily, SCAPE_HEIGHT } from "../../js/spiderlily.js";
 
 const STAGES = [
-  [0.10, "Kuncup masih terbungkus seludang"], [0.34, "Seludang terbuka, kuncup menghadap ke atas"],
-  [0.56, "Kuncup merebah ke samping"], [0.78, "Kelopak membuka, benang sari keluar"],
+  [0.08, "Kuncup masih terbungkus seludang"], [0.28, "Seludang terbuka, kuncup tegak"],
+  [0.44, "Kuncup merebah ke samping"], [0.76, "Bunga membuka satu per satu"],
   [0.97, "Kelopak menggulung ke belakang"], [1.01, "Mekar sempurna"],
 ];
 const VIEWS = { whole: [0, 36, 56, 31], near: [6, 40, 22, 37.4], top: [0, 64, 15, 36.5] };

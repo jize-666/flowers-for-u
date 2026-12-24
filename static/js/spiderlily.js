@@ -13,8 +13,8 @@ const KIND = { scape: 0, pedicel: 1, ovary: 2, tube: 3, tepal: 4, filament: 5, a
 export const SCAPE_HEIGHT = 34;
 
 export const PALETTES = {
-  red: { face: "#c40a14", deep: "#6d0210", back: "#c92a40", filament: "#cf2450", filamentTip: "#8a0f26", anther: "#4d0f18", pollen: "#e6bb58", glow: 0 },
-  blue: { face: "#1450cf", deep: "#040d72", back: "#4a9fea", filament: "#2140bd", filamentTip: "#0a1a80", anther: "#0f1a66", pollen: "#7fb0ee", glow: 0.08 },
+  red: { face: "#c40a14", deep: "#6d0210", back: "#c92a40", filament: "#cf2450", filamentTip: "#8a0f26", anther: "#4d0f18", pollen: "#e6bb58", bud: "#780f26", glow: 0 },
+  blue: { face: "#1450cf", deep: "#040d72", back: "#4a9fea", filament: "#2140bd", filamentTip: "#0a1a80", anther: "#0f1a66", pollen: "#7fb0ee", bud: "#101d86", glow: 0.08 },
 };
 
 const shape = /* glsl */ `
@@ -41,7 +41,10 @@ const shape = /* glsl */ `
     float k = abs(h) < 0.001 ? 1.0 : sin(h) / h;
     return len * k * vec2(cos(start + h), sin(start + h));
   }
-  float bloomOf(vec4 floret) { return clamp((uBloom - floret.z) / (1.0 - 0.12), 0.0, 1.0); }
+  // Buds grow together, then open one after another: delay runs from 0 to 0.28.
+  float bloomOf(vec4 floret) {
+    return min(uBloom, 0.36) + 0.64 * clamp((uBloom - 0.36 - floret.z) / 0.36, 0.0, 1.0);
+  }
 
   float young() { return mix(0.42, 1.0, ramp(0.03, 0.30, uBloom)); }
 
@@ -84,10 +87,10 @@ const shape = /* glsl */ `
     if (kind > 7.5) { // two papery bracts
       float bb = uBloom;
       float open = ramp(0.03, 0.34, bb);
-      float fall = ramp(0.25, 0.85, bb);
+      float fall = ramp(0.52, 0.98, bb);
       float len = 3.2 * v;
-      float start = mix(1.46, 0.75, open) - fall * 0.9;
-      float bend = mix(0.32, -0.7, open) - fall * 1.1;
+      float start = mix(1.46, 1.16, open) - fall * 1.3;
+      float bend = mix(0.32, -0.12, open) - fall * 1.7;
       vec2 c = arc(len, start, bend * v);
       float a = start + bend * v;
       float w = mix(0.66, 0.20, open) * sin(PI * min(0.985, 0.17 + 0.83 * v)) + 0.01;
@@ -143,7 +146,7 @@ const shape = /* glsl */ `
       vec2 c = arc(len * min(v, t1), a0, turn1);
       if (v > t1) c += arc(len * (v - t1), a0 + turn1, turn2);
       float dir = a0 + turn1 + turn2;
-      c.y += mix(0.165 * (1.0 - v * v * v * 0.80) + 0.115 * sin(PI * v), 0.12, unfold) * mix(0.62, 1.0, grow) - layer * mix(0.045, 0.025, unfold);
+      c.y += mix(0.165 * sqrt(1.0 - 0.96 * pow(v, 7.0)) + 0.115 * sin(PI * pow(v, 1.35)), 0.12, unfold) * mix(0.62, 1.0, grow) - layer * mix(0.045, 0.025, unfold);
 
       float half_ = tepalWidth(v) * mix(1.22, 1.0, unfold) * mix(0.62, 1.0, grow);
       // Bud petals wrap round the axis, open ones keep a shallow channel.
@@ -172,16 +175,16 @@ const shape = /* glsl */ `
     // Filaments, style and anthers follow one long bow that ends pointing up.
     float s = kind > 5.5 && kind < 6.5 ? 1.0 : v;
     float isStyle = kind > 6.5 ? 1.0 : 0.0;
-    float reach = ramp(0.40, 0.97, b);
+    float reach = ramp(0.40, 0.84, b);
     float straight = ramp(0.55, 1.0, b);
     float len = aPart.y * mix(0.30, 1.0, reach) * young();
     float phi = aPart.x;
     float seed = aPart.w;
     float fan = ramp(0.45, 0.95, b);
     float start = axis + fan * (-0.24 + 0.17 * cos(phi));
-    float goal = mix(1.30, 1.62, seed) - 0.12 * cos(phi);
+    float goal = mix(1.10, 1.52, seed) - 0.12 * cos(phi) - 0.45 * ramp(0.6, 0.85, aFloret.y) * (0.5 + 0.5 * cos(phi));
     float bow = (goal - start) * straight;
-    float hook = -1.5 * ramp(0.42, 0.62, b) * (1.0 - straight);
+    float hook = -0.40 * ramp(0.42, 0.62, b) * (1.0 - straight);
     float t1 = 0.40;
     float turn1 = bow * 0.30 * min(s, t1) / t1;
     float turn2 = (bow * 0.70 + hook) * max(0.0, s - t1) / (1.0 - t1);
@@ -229,6 +232,7 @@ const surface = /* glsl */ `
   uniform vec3 uFilamentTip;
   uniform vec3 uAnther;
   uniform vec3 uPollen;
+  uniform vec3 uBud;
   uniform float uGlow;
   uniform vec3 uSun;
 
@@ -271,7 +275,7 @@ function patch(shader, uniforms, depthOnly) {
       vPart = aUv;
       vKind = aKind;
       vSeed = aPart.w;
-      vOpen = bloomOf(aFloret);
+      vOpen = aKind > 7.5 ? uBloom : bloomOf(aFloret);
       vHalf = tepalWidth(aUv.y);
     `);
   if (depthOnly) return;
@@ -300,8 +304,9 @@ function patch(shader, uniforms, depthOnly) {
         // Pale where it leaves the tube, and a thin lighter rim.
         tone = mix(mix(uBack, vec3(0.80, 0.66, 0.42), 0.35), tone, smoothstep(0.03, 0.18, vPart.y));
         tone = mix(tone, uBack, 0.35 * smoothstep(0.86, 1.0, abs(vPart.x)) * smoothstep(0.4, 0.8, vOpen));
-        // Buds start out darker, with green still in the tip.
-        tone = mix(mix(tone * 0.72, vec3(0.16, 0.13, 0.04), 0.55 * smoothstep(0.90, 1.0, vPart.y)), tone, smoothstep(0.25, 0.75, vOpen));
+        // Closed buds are much darker than the open flower, the outside keeps it longest.
+        vec3 shut = mix(uBack, uBud * (0.80 + 0.5 * line + mottle * 0.5), smoothstep(0.0, 0.24, vPart.y));
+        tone = mix(shut, tone, smoothstep(0.38, mix(0.62, 0.86, back), vOpen));
         tone *= mix(1.0, 0.90 + 0.20 * cells(vPart), cellFade(vPart));
       } else if (vKind < 5.5) {
         tone = mix(uFilament, uFilamentTip, smoothstep(0.35, 1.0, vPart.y));
@@ -312,8 +317,8 @@ function patch(shader, uniforms, depthOnly) {
       } else if (vKind < 7.5) {
         tone = mix(uFilament, uFilamentTip, 0.25 + 0.55 * vPart.y);
       } else {
-        float dry = smoothstep(0.25, 0.9, vOpen);
-        tone = mix(mix(vec3(0.24, 0.26, 0.10), vec3(0.36, 0.13, 0.09), vPart.y), vec3(0.24, 0.13, 0.075), dry);
+        float dry = smoothstep(0.55, 0.95, vOpen);
+        tone = mix(mix(vec3(0.33, 0.42, 0.17), vec3(0.42, 0.36, 0.17), vPart.y * vPart.y), vec3(0.24, 0.13, 0.075), dry);
         tone *= 0.72 + 0.4 * noise(vec2(vPart.x * 14.0, vPart.y * 3.0));
       }
       diffuseColor.rgb = tone;
@@ -389,12 +394,13 @@ function umbelGeometry(random, florets) {
   };
   grid(KIND.scape, 14, 40, none, none);
   for (const angle of [0.5, 0.5 + Math.PI]) grid(KIND.bract, 14, 22, none, [angle, angle > 2 ? 1 : 0, random() * 6.28, random()]);
+  const order = Array.from({ length: florets - 1 }, (_, i) => i).sort((a, b) => (a * 5 + 2) % 7 - (b * 5 + 2) % 7);
   for (let f = 0; f < florets; f += 1) {
     const inner = f === florets - 1;
-    // A ring facing sideways and one flower that stands up in the middle.
+    // A ring facing sideways and one flower that leans out above it.
     const azimuth = inner ? random() * 6.28 : (f + (random() - 0.5) * 0.35) / (florets - 1) * Math.PI * 2;
-    const elevation = inner ? 1.12 : [0.10, 0.44, 0.20, 0.52, 0.02, 0.36][f % 6] + (random() - 0.5) * 0.12;
-    const floret = [azimuth, elevation, random() * 0.12, random()];
+    const elevation = inner ? 0.82 : [0.10, 0.44, 0.20, 0.52, 0.02, 0.36][f % 6] + (random() - 0.5) * 0.12;
+    const floret = [azimuth, elevation, (inner ? 1 : order.indexOf(f) / florets) * 0.28, random()];
     grid(KIND.pedicel, 8, 10, floret, none);
     grid(KIND.ovary, 12, 10, floret, none);
     grid(KIND.tube, 12, 8, floret, none);
@@ -425,7 +431,7 @@ export class SpiderLily {
     this.uniforms = {
       uBloom: { value: 1 }, uTime: { value: 0 }, uWind: { value: 1 }, uHeight: { value: SCAPE_HEIGHT }, uSun: { value: sun },
       uFace: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uBack: { value: new THREE.Color() },
-      uFilament: { value: new THREE.Color() }, uFilamentTip: { value: new THREE.Color() }, uAnther: { value: new THREE.Color() }, uPollen: { value: new THREE.Color() },
+      uFilament: { value: new THREE.Color() }, uFilamentTip: { value: new THREE.Color() }, uAnther: { value: new THREE.Color() }, uPollen: { value: new THREE.Color() }, uBud: { value: new THREE.Color() },
       uGlow: { value: 0 },
     };
     this.material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.55, metalness: 0 });
@@ -443,7 +449,7 @@ export class SpiderLily {
 
   setPalette(name) {
     const colors = PALETTES[name];
-    for (const [uniform, key] of [["uFace", "face"], ["uDeep", "deep"], ["uBack", "back"], ["uFilament", "filament"], ["uFilamentTip", "filamentTip"], ["uAnther", "anther"], ["uPollen", "pollen"]]) {
+    for (const [uniform, key] of [["uFace", "face"], ["uDeep", "deep"], ["uBack", "back"], ["uFilament", "filament"], ["uFilamentTip", "filamentTip"], ["uAnther", "anther"], ["uPollen", "pollen"], ["uBud", "bud"]]) {
       this.uniforms[uniform].value.set(colors[key]);
     }
     this.uniforms.uGlow.value = colors.glow;
