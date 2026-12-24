@@ -29,12 +29,14 @@ VERSIONS = {"three": "0.180.0", "gsap": "3.13.0"}
 ENTRY_POINTS = [
     "build/three.module.js", "build/three.core.js",
     "examples/jsm/loaders/GLTFLoader.js",
+    "examples/jsm/loaders/DRACOLoader.js",
     "examples/jsm/controls/OrbitControls.js",
     "examples/jsm/postprocessing/EffectComposer.js",
     "examples/jsm/postprocessing/RenderPass.js",
     "examples/jsm/postprocessing/UnrealBloomPass.js",
     "examples/jsm/postprocessing/OutputPass.js",
 ]
+DECODER = [f"examples/jsm/libs/draco/gltf/{name}" for name in ("draco_decoder.js", "draco_decoder.wasm", "draco_wasm_wrapper.js")]
 IMPORT = re.compile(r'''(?:from\s*|import\s*)["'](\.[^"']+)["']''')
 
 
@@ -83,7 +85,7 @@ def installed_package(name, version):
         raise ValueError(f"Expected {name} {version}; run npm install in the project folder.")
     files = {}
     for file in folder.rglob("*"):
-        if file.is_file() and (file.suffix in {".js", ".json", ".md", ".txt"} or file.name == "LICENSE"):
+        if file.is_file() and (file.suffix in {".js", ".json", ".md", ".txt", ".wasm"} or file.name == "LICENSE"):
             files[file.relative_to(folder).as_posix()] = file.read_bytes()
     return files, {"version": version, "source": "local node_modules"}
 
@@ -129,6 +131,7 @@ def main():
             metadata[name] = details
             if name == "three":
                 selected = module_tree(files, ENTRY_POINTS)
+                selected.update(DECODER)
                 selected.update(path for path in files if path in {"LICENSE", "package.json"})
                 write_files(stage / name, files, selected)
                 print(f"  {len(selected)} files including matching addon dependencies")
@@ -145,7 +148,7 @@ def main():
             if destination.exists():
                 shutil.rmtree(destination)
             shutil.copytree(stage / name, destination)
-        (vendor / "manifest.json").write_text(json.dumps({"installed": True, "three": VERSIONS["three"], "gsap": VERSIONS["gsap"], "packages": metadata}, indent=2))
+        (vendor / "manifest.json").write_text(json.dumps({"installed": True, "three": VERSIONS["three"], "gsap": VERSIONS["gsap"], "draco": True, "packages": metadata}, indent=2))
     print("Done. Reload the website; the browser now uses local libraries, not the CDN.")
 
 

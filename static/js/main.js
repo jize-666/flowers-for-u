@@ -4,6 +4,7 @@ import { GardenScene } from "./scene.js";
 import { FlowerGarden } from "./flowers.js";
 import { Atmosphere } from "./atmosphere.js";
 import { Meadow } from "./meadow.js";
+import { Butterflies } from "./butterflies.js";
 import { FlowerInteraction } from "./interaction.js";
 import { LetterController } from "./letter.js";
 import { GardenAudio } from "./audio.js";
@@ -15,7 +16,7 @@ export async function start({ progress = () => {} } = {}) {
   const canvas = document.querySelector("#garden-canvas");
   const media = matchMedia("(prefers-reduced-motion: reduce)");
   const state = { phase: "loading", quality: matchMedia("(pointer: coarse)").matches || innerWidth < 650 ? "low" : "high", automaticQuality: true, motion: !media.matches };
-  let scene, garden, meadow, atmosphere, interaction, letter, audio;
+  let scene, garden, meadow, butterflies, atmosphere, interaction, letter, audio;
   let frame = 0;
   let intro, words, stars;
   let disposed = false;
@@ -48,6 +49,7 @@ export async function start({ progress = () => {} } = {}) {
     audio?.dispose();
     garden?.dispose();
     atmosphere?.dispose();
+    butterflies?.dispose();
     meadow?.dispose();
     scene?.dispose();
   }
@@ -57,6 +59,7 @@ export async function start({ progress = () => {} } = {}) {
     const templates = await FlowerGarden.load(value => progress(0.12 + value * 0.80));
     garden = new FlowerGarden(scene.scene, templates, state.quality, media.matches);
     meadow = new Meadow(scene.scene, state.quality);
+    butterflies = new Butterflies(scene.scene, garden, scene.camera, state.quality, media.matches);
     atmosphere = new Atmosphere(scene.scene, state.quality);
     const letterFlowers = garden.flowers.filter(flower => flower.definition.trigger);
     audio = new GardenAudio(gsap);
@@ -129,6 +132,7 @@ export async function start({ progress = () => {} } = {}) {
       scene.setQuality(name);
       garden.setQuality(name, gsap);
       meadow.setQuality(name);
+      butterflies.setQuality(name);
       atmosphere.setQuality(name);
       qualityTime = elapsed;
       sampleDuration = 0;
@@ -153,6 +157,7 @@ export async function start({ progress = () => {} } = {}) {
     media.addEventListener("change", event => {
       state.motion = !event.matches;
       garden.reducedMotion = event.matches;
+      butterflies.reducedMotion = event.matches;
       scene.reducedMotion = event.matches;
       updateMotionButton();
       if (event.matches && state.phase === "intro") intro?.progress(1);
@@ -184,11 +189,15 @@ export async function start({ progress = () => {} } = {}) {
       words.to(".hero-word", { opacity: 1, y: 0, duration: 1.8, stagger: 0.18, ease: "power3.out" }, 0.35);
       words.to(".hero-subtitle", { opacity: 1, y: 0, duration: 1.6, ease: "sine.out" }, 0.65);
       words.to(heroText, { opacity: 0, y: calm ? 0 : -10, filter: calm ? "blur(0px)" : "blur(5px)", duration: bloomed - fadeStart - 0.6, stagger: { each: 0.3, from: "end" }, ease: "sine.inOut" }, fadeStart);
+      butterflies.retire();
       meadow.starlight.value = 0;
       atmosphere.uniforms.uOpacity.value = 0;
       stars = gsap.timeline();
       stars.to(meadow.starlight, { value: 1, duration: 15, ease: "power1.in" }, fadeStart + 1);
       stars.to(atmosphere.uniforms.uOpacity, { value: 1, duration: 9, ease: "sine.in" }, fadeStart + 3);
+      // They come for the open flowers, once the centre one is nearly there.
+      if (calm) butterflies.release();
+      else stars.call(() => butterflies.release(), [], bloomed - 1.6);
     }
 
     /** Skipping still lets the text leave softly and the stars arrive gradually. */
@@ -199,6 +208,7 @@ export async function start({ progress = () => {} } = {}) {
       stars = gsap.timeline();
       stars.to(meadow.starlight, { value: 1, duration: 10, ease: "sine.inOut" }, 0.4);
       stars.to(atmosphere.uniforms.uOpacity, { value: 1, duration: 7 }, 2);
+      stars.call(() => butterflies.release(), [], 0.8);
     }
 
     function playIntro(replay = false) {
@@ -249,6 +259,7 @@ export async function start({ progress = () => {} } = {}) {
       atmosphere.update(elapsed, media.matches);
       scene.update(delta, state.motion);
       meadow.update(media.matches ? 0 : elapsed, letterFlowers);
+      butterflies.update(elapsed);
       interaction.update();
       scene.render(delta);
       if (state.automaticQuality && state.motion && state.phase === "exploring" && elapsed - sampleWarmup > 8 && elapsed - qualityTime > 12) {

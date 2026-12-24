@@ -28,7 +28,7 @@ async function start() {
       const response = await fetch("/static/vendor/manifest.json");
       if (response.ok) {
         const manifest = await response.json();
-        vendored = manifest.installed === true && manifest.three === "0.180.0" && manifest.gsap === "3.13.0";
+        vendored = manifest.installed === true && manifest.three === "0.180.0" && manifest.gsap === "3.13.0" && manifest.draco === true;
       }
     } catch { /* A CDN build does not require local vendor files. */ }
     const base = vendored ? "/static/vendor/three/" : "https://cdn.jsdelivr.net/npm/three@0.180.0/";

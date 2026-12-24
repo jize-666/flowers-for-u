@@ -105,8 +105,9 @@ pilihanmu di CONTENT.message; tidak perlu mengubah logic efek ketikan.
 
 ## Blender dan aset
 
-`static/models/hero-flower.glb`, `flower.glb`, dan `tulip.glb` merupakan model
-nyata, total sekitar 1.4 MiB. Kamu dapat mengimpornya langsung ke Blender.
+`blender/models/` berisi model sumber bunga yang dapat diimpor langsung ke
+Blender. `static/models/` berisi versi Draco untuk web, total sekitar 0,7 MiB.
+Setelah mengubah model sumber, jalankan `npm install` lalu `npm run models`.
 
 Untuk membuat tiga file native `.blend` dengan kamera/lampu preview:
 

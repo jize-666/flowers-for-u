@@ -28,6 +28,10 @@ export const CONFIG = Object.freeze({
     focusMultiplier: 0.22,
   },
 
+  butterflies: {
+    size: 0.46,
+  },
+
   growth: {
     duration: 5.0,
     stagger: 0.10,
@@ -346,6 +350,8 @@ export const QUALITY = Object.freeze({
     particles: 160,
     grass: 16000,
     wildflowers: 420,
+    posies: 150,
+    butterflies: 7,
     bloom: true,
   },
 
@@ -355,6 +361,8 @@ export const QUALITY = Object.freeze({
     particles: 95,
     grass: 9000,
     wildflowers: 280,
+    posies: 120,
+    butterflies: 6,
     bloom: true,
   },
 
@@ -364,6 +372,8 @@ export const QUALITY = Object.freeze({
     particles: 45,
     grass: 5500,
     wildflowers: 300,
+    posies: 110,
+    butterflies: 5,
     bloom: false,
   },
 });

@@ -35,7 +35,7 @@ def area(name, location, energy, color, size):
 
 for name in ["peony", "hero-flower", "flower", "tulip"]:
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    model = ROOT / "static" / "models" / f"{name}.glb"
+    model = ROOT / "blender" / "models" / f"{name}.glb"
     if not model.exists():
         raise FileNotFoundError(f"Missing model: {model}. Run python tools/build_assets.py first.")
     bpy.ops.import_scene.gltf(filepath=str(model))

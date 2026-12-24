@@ -3,46 +3,46 @@
   "assets": [
     {
       "path": "static/models/fallback-positions.json",
-      "bytes": 6511,
-      "sha256": "ff61ff7d1eda471d5a71309e4a327098fd5bbcccb0e33788ff5a7a1120ece17a"
+      "bytes": 6516,
+      "sha256": "f27015c0c7b99703299585bbadc3d912433facecfd8da2361d6276cde17e8c91"
     },
     {
       "path": "static/models/flower.glb",
-      "bytes": 1368636,
-      "sha256": "c03f04b3564df76ffb8052f29197daceec849a6b8338595b072ab673560ea9cf",
+      "bytes": 207924,
+      "sha256": "d9fa7eae9d0fbc34845490bdb7191793ee8b5af3c9005954e794595228840c65",
       "triangles": 27768,
       "morph_meshes": 25
     },
     {
       "path": "static/models/peony.glb",
-      "bytes": 1795076,
-      "sha256": "09bbb02721d1527cefd77c92f66b497f6d4d597cf4f05ed87ea7bcff3fdcea90",
+      "bytes": 290440,
+      "sha256": "44a56a0016850017b159a5e841c964f057c8a647a2886da36d3f0c41f18f7fa3",
       "triangles": 35832,
       "morph_meshes": 37
     },
     {
       "path": "static/models/hero-flower.glb",
-      "bytes": 1234632,
-      "sha256": "2f166ab1aae271e803a7a34c9672ce0242e5b955bc0810253f22fe8c0795cb92",
+      "bytes": 194324,
+      "sha256": "3cfea2f96d7022cbc047a13fd155736efb99902aec76e6d9cc30c3c36ad2ed14",
       "triangles": 24756,
       "morph_meshes": 23
     },
     {
       "path": "static/models/tulip.glb",
-      "bytes": 367700,
-      "sha256": "3414cf11007c0a0a4c8329d8ca196e145351aa9cd9df799a03c3710d678291ea",
+      "bytes": 56684,
+      "sha256": "b6d4c20a1fca58f7aa8018bc61687bdcd0c92031bbfd10ccc939473cc79df3b9",
       "triangles": 7608,
       "morph_meshes": 6
     },
     {
       "path": "static/textures/garden-desktop.webp",
-      "bytes": 293980,
-      "sha256": "d9a51f9e078d5edf449e152432c3e945fbc484b268480380af4a36e9994f0f63"
+      "bytes": 193840,
+      "sha256": "c534069012cbabeae2e2984ac853c738c9ce05fc9a81efa3e426945ff6f03433"
     },
     {
       "path": "static/textures/garden-mobile.webp",
-      "bytes": 207076,
-      "sha256": "486c93725a1f54bcab3aec2a6e9a5d7019612c5d14203a5a3d9ce606164ce53d"
+      "bytes": 164114,
+      "sha256": "06949362ebd468da272153e441f15e7855462a92452333e7d077f46be5045794"
     },
     {
       "path": "static/textures/grain.png",
@@ -73,6 +73,34 @@
       "path": "static/icons/sprite.svg",
       "bytes": 1655,
       "sha256": "8309510ecccccfc00934d02a9db0cc47d3cc9e887904752747db5be941282f25"
+    },
+    {
+      "path": "blender/models/flower.glb",
+      "bytes": 1368636,
+      "sha256": "c03f04b3564df76ffb8052f29197daceec849a6b8338595b072ab673560ea9cf",
+      "triangles": 27768,
+      "morph_meshes": 25
+    },
+    {
+      "path": "blender/models/peony.glb",
+      "bytes": 1795076,
+      "sha256": "09bbb02721d1527cefd77c92f66b497f6d4d597cf4f05ed87ea7bcff3fdcea90",
+      "triangles": 35832,
+      "morph_meshes": 37
+    },
+    {
+      "path": "blender/models/hero-flower.glb",
+      "bytes": 1234632,
+      "sha256": "2f166ab1aae271e803a7a34c9672ce0242e5b955bc0810253f22fe8c0795cb92",
+      "triangles": 24756,
+      "morph_meshes": 23
+    },
+    {
+      "path": "blender/models/tulip.glb",
+      "bytes": 367700,
+      "sha256": "3414cf11007c0a0a4c8329d8ca196e145351aa9cd9df799a03c3710d678291ea",
+      "triangles": 7608,
+      "morph_meshes": 6
     }
   ]
 }

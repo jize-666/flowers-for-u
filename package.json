@@ -7,10 +7,16 @@
   "scripts": {
     "test": "node --test tests/core.test.js tests/loaders.test.js",
     "check": "node tools/check_js.js",
+    "models": "node tools/compress_models.mjs",
     "setup:vendor": "python tools/vendor_dependencies.py --from-node-modules"
   },
   "dependencies": {
     "three": "0.180.0",
     "gsap": "3.13.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "draco3dgltf": "1.5.7"
   }
 }

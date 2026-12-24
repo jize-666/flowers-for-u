@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { fetchBinaryAsset } from "./loaders.js";
 import { CONFIG, FLOWERS, QUALITY } from "./config.js";
 import { seededRandom, windOffset, visibleFlowerIds } from "./utils.js";
@@ -94,6 +95,18 @@ const surfacePrelude = /* glsl */ `
   }
 `;
 
+/** Draco decoder that ships with this Three.js version, so the two always match. */
+function createDecoder() {
+  const decoder = new DRACOLoader().setDecoderPath(import.meta.resolve("three/addons/libs/draco/gltf/"));
+  try {
+    // Pages with a strict security policy refuse WebAssembly; the script decoder still works there.
+    new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
+  } catch {
+    decoder.setDecoderConfig({ type: "js" });
+  }
+  return decoder.preload();
+}
+
 /** Bake glTF parts to one mesh; keep morphs, pivots and part IDs as vertex data. */
 function combineParts(root) {
   root.updateMatrixWorld(true);
@@ -111,8 +124,11 @@ function combineParts(root) {
     const normals = source.getAttribute("normal");
     const colors = source.getAttribute("color");
     const detail = source.getAttribute("_detail");
-    const morph = source.morphAttributes.position?.[0];
-    const morphNormal = source.morphAttributes.normal?.[0];
+    // Compressed models carry the bud shape as attributes, plain exports as a morph target.
+    const packed = source.getAttribute("_closed");
+    const morph = packed ?? source.morphAttributes.position?.[0];
+    const morphNormal = packed ? source.getAttribute("_closed_normal") : source.morphAttributes.normal?.[0];
+    const relative = Boolean(packed) || source.morphTargetsRelative;
     const part = Number(node.userData.part);
     if (!positions || !normals || !colors || ![0, 1, 2, 3].includes(part) || !Array.isArray(node.userData.pivot)) {
       throw new Error(`Invalid flower part ${node.name}: keep normals, vertex colors, part, and pivot metadata.`);
@@ -131,11 +147,11 @@ function combineParts(root) {
       budN.copy(n);
       if (morph) {
         bud.fromBufferAttribute(morph, i);
-        if (source.morphTargetsRelative) bud.add(p);
+        if (relative) bud.add(p);
       }
       if (morphNormal) {
         budN.fromBufferAttribute(morphNormal, i);
-        if (source.morphTargetsRelative) budN.add(n);
+        if (relative) budN.add(n);
       }
       p.applyMatrix4(node.matrixWorld);
       bud.applyMatrix4(node.matrixWorld);
@@ -267,7 +283,8 @@ export class FlowerGarden {
   }
 
   static async load(onProgress = () => {}) {
-    const loader = new GLTFLoader();
+    const decoder = createDecoder();
+    const loader = new GLTFLoader().setDRACOLoader(decoder);
     const entries = Object.entries(CONFIG.modelPaths);
     const progress = entries.map(() => 0);
     const templates = {};
@@ -287,7 +304,7 @@ export class FlowerGarden {
           materials.forEach(material => material.dispose());
         }
       });
-    }));
+    })).finally(() => decoder.dispose());
     return templates;
   }
 

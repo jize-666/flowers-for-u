@@ -4,6 +4,9 @@
 - Padang rumput, bunga liar, kunang-kunang, bintang dan bukit di `static/js/meadow.js`; jumlahnya diatur lewat QUALITY.
 - Kelopak dibentuk ulang di `tools/build_assets.py`, ditambah 14 bunga di baris belakang.
 - Bunga utama baru di tengah (`peony.glb`): paling besar, warna koral, inti emas, dan mekar paling akhir.
+- Kupu-kupu 3D di `static/js/butterflies.js`: terbang di antara bunga dan hinggap di kelopak. Jumlahnya di QUALITY, ukurannya di `butterflies.size`.
+- Hamparan bunga kecil di kaki bunga utama (`posies` di QUALITY); teks petunjuk di desktop diturunkan ke bawahnya.
+- Model bunga dikompres dengan Draco: total 4,7 MB menjadi 0,7 MB. Sumbernya pindah ke `blender/models/`, jalankan `npm run models` setelah mengubahnya.
 - Kelopak dan daun kini punya urat, lipatan, tekstur dan bayangan antar kelopak; pusat bunga punya benang sari.
 - Layar HP dirender lebih tajam (dpr 2) dan turun ke 1,5 sendiri kalau HP terasa berat.
 - Tiga bunga berisi surat kini berpendar pelan supaya mudah ditemukan.

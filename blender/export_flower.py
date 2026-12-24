@@ -32,7 +32,7 @@ for obj in [asset, *asset.children_recursive]:
             if key.name != "Basis":
                 key.value = 0
 
-output = ROOT / "static" / "models" / f"{name}.glb"
+output = ROOT / "blender" / "models" / f"{name}.glb"
 bpy.ops.export_scene.gltf(
     filepath=str(output),
     export_format="GLB",

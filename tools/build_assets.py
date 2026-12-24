@@ -423,7 +423,9 @@ def flower(path, kind, height=3.15):
 
 
 def main():
-    folder = ROOT / "static" / "models"
+    # Source models; "npm run models" compresses them into static/models.
+    folder = ROOT / "blender" / "models"
+    folder.mkdir(parents=True, exist_ok=True)
     flower(folder / "peony.glb", "peony", 2.45)
     flower(folder / "hero-flower.glb", "cosmos")
     flower(folder / "flower.glb", "daisy", 2.95)

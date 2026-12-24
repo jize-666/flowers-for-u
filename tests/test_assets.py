@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class AssetTests(unittest.TestCase):
     def test_glb_buffers_morphs_and_metadata(self):
-        for path in (ROOT / 'static' / 'models').glob('*.glb'):
+        for path in (ROOT / 'blender' / 'models').glob('*.glb'):
             with self.subTest(model=path.name):
                 raw = path.read_bytes()
                 magic, version, length = struct.unpack_from('<4sII', raw)
@@ -47,6 +47,24 @@ class AssetTests(unittest.TestCase):
                     self.assertLess(max(values),count)
                 self.assertGreaterEqual(morph_count,6)
                 self.assertLess(len(raw),2_000_000)
+
+    def test_web_models_are_draco_versions_of_the_sources(self):
+        sources = sorted((ROOT / 'blender' / 'models').glob('*.glb'))
+        self.assertEqual([p.name for p in sources], [p.name for p in sorted((ROOT / 'static' / 'models').glob('*.glb'))])
+        for source in sources:
+            with self.subTest(model=source.name):
+                raw = (ROOT / 'static' / 'models' / source.name).read_bytes()
+                self.assertEqual(struct.unpack_from('<4sII', raw), (b'glTF', 2, len(raw)))
+                doc = json.loads(raw[20:20+struct.unpack_from('<I', raw, 12)[0]])
+                self.assertIn('KHR_draco_mesh_compression', doc['extensionsRequired'])
+                self.assertGreater(next(n for n in doc['nodes'] if n.get('name') == 'Flower')['extras']['height'], 0)
+                for node in doc['nodes']:
+                    if 'mesh' not in node: continue
+                    primitive = doc['meshes'][node['mesh']]['primitives'][0]
+                    self.assertIn('KHR_draco_mesh_compression', primitive['extensions'])
+                    self.assertNotIn('targets', primitive)
+                    if node['extras']['part'] == 2: self.assertIn('_CLOSED', primitive['attributes'])
+                self.assertLess(len(raw), source.stat().st_size / 3)
 
     def test_required_assets_exist(self):
         for path in ['static/textures/paper.webp','static/textures/grain.png','static/textures/garden-desktop.webp','static/textures/garden-mobile.webp','static/audio/night-garden.ogg','static/audio/night-garden.mp3','static/icons/sprite.svg','static/icons/favicon.svg']:

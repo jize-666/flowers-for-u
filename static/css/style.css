@@ -870,6 +870,12 @@ svg {
 
 /* Where the garden starts fully open, the centre flower needs this line's space. */
 @media (min-width: 701px) {
+  /* Below the small flowers, on plain grass. */
+  .garden-hint,
+  .skip-intro {
+    bottom: 5%;
+  }
+
   .fallback-ready .hero-subtitle {
     visibility: hidden !important;
   }

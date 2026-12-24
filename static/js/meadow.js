@@ -173,6 +173,7 @@ export class Meadow {
     this.dpr = { value: 1 };
     this.objects = [];
     this.wild = [];
+    this.posies = [];
     this.createSky();
     this.createStars();
     this.createGround();
@@ -378,6 +379,43 @@ export class Meadow {
       geometry.setAttribute("aSeed", new THREE.InstancedBufferAttribute(new Float32Array(seed), 1));
       this.wild.push({ mesh: this.add(new THREE.Mesh(geometry, material)), share });
     }
+    this.createPosies(material);
+  }
+
+  /** Small flowers gathered at the foot of the centre flower, where only grass grew. */
+  createPosies(material) {
+    const random = seededRandom(5150);
+    const species = [
+      { geometry: daisyShape(), share: 0.50, height: 0.86, colors: ["#fff6ea", "#ffd9cf", "#ffc2b4", "#ffe7b8"] },
+      { geometry: sprayShape(), share: 0.32, height: 0.94, colors: ["#ffb3a6", "#ffe3dc", "#f59fb0"] },
+      { geometry: lavenderShape(), share: 0.18, height: 1.10, colors: ["#b6a6ea", "#cdbcf4"] },
+    ];
+    const spots = [];
+    for (const { geometry, share, height, colors } of species) {
+      const count = Math.round(LIMIT.posies * share);
+      const aPlace = [], aTint = [], aSeed = [], color = new THREE.Color();
+      for (let i = 0; i < count; i += 1) {
+        // Of a few random places take the one furthest from its neighbours, so no gap stays open.
+        let best, room = -1;
+        for (let attempt = 0; attempt < 14; attempt += 1) {
+          const angle = random() * Math.PI * 2, reach = Math.sqrt(random());
+          const x = Math.cos(angle) * reach * 2.3, z = 1.05 + Math.sin(angle) * reach * 1.65;
+          const near = Math.min(9, ...spots.map(([a, b]) => Math.hypot(a - x, b - z)));
+          if (near > room) { room = near; best = [x, z]; }
+        }
+        spots.push(best);
+        // Tall at the back and low in front: a soft mound that leaves the hint readable.
+        const slope = 1 - 0.13 * Math.max(0, best[1]);
+        aPlace.push(best[0], best[1], height * slope * (0.72 + random() * 0.42), (random() - 0.5) * 1.5);
+        color.set(colors[Math.floor(random() * colors.length)]);
+        aTint.push(color.r, color.g, color.b);
+        aSeed.push(random());
+      }
+      geometry.setAttribute("aPlace", new THREE.InstancedBufferAttribute(new Float32Array(aPlace), 4));
+      geometry.setAttribute("aTint", new THREE.InstancedBufferAttribute(new Float32Array(aTint), 3));
+      geometry.setAttribute("aSeed", new THREE.InstancedBufferAttribute(new Float32Array(aSeed), 1));
+      this.posies.push({ mesh: this.add(new THREE.Mesh(geometry, material)), share });
+    }
   }
 
   /** Fireflies drift over the field; a few always circle the flowers that hold a letter. */
@@ -450,6 +488,7 @@ export class Meadow {
     const profile = QUALITY[name];
     this.grass.geometry.instanceCount = profile.grass;
     this.wild.forEach(({ mesh, share }) => { mesh.geometry.instanceCount = Math.round(profile.wildflowers * share); });
+    this.posies.forEach(({ mesh, share }) => { mesh.geometry.instanceCount = Math.round(profile.posies * share); });
     this.dpr.value = Math.min(devicePixelRatio || 1, profile.dpr);
   }
 

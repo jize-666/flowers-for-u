@@ -72,7 +72,16 @@ blender blender/generated/hero-flower.blend --background --python blender/export
 
 Script menyeleksi root Flower dan keturunannya, menonaktifkan bobot shape keys
 saat ekspor basis terbuka, mengaktifkan extras/morph/normals, dan menulis GLB
-ke `static/models/`. Kamera dan lampu preview tidak diekspor.
+ke `blender/models/`. Kamera dan lampu preview tidak diekspor.
+
+Kompres hasilnya untuk web, sekali untuk semua model:
+
+```bash
+npm install
+npm run models
+```
+
+Perintah itu membaca `blender/models/` dan menulis versi Draco ke `static/models/`.
 
 Untuk filename `flower.blend` dan `tulip.blend`, gunakan perintah serupa dengan
 nama file tersebut. Buat backup GLB sebelum menimpa.
@@ -88,9 +97,9 @@ tint setiap bunga di `config.js`. Untuk membuat perubahan warna terlihat,
 pertahankan/ekspor active vertex-color attribute. Atur roughness dan metalness
 web di `flowers.js`.
 
-Jangan menggunakan Draco, Meshopt, KTX2, armature/skin, atau extension baru tanpa
-menambahkan dukungan loader dan runtime. Paket ini menggunakan GLB tak
-terkompresi, triangle meshes dengan satu material/primitive per node bagian, vertex colors,
+Jangan menggunakan Meshopt, KTX2, armature/skin, atau extension baru tanpa
+menambahkan dukungan loader dan runtime. Kompresi Draco ditangani
+`tools/compress_models.mjs`, jadi ekspor dari Blender tetap tanpa kompresi: triangle meshes dengan satu material/primitive per node bagian, vertex colors,
 dan satu morph target per kelopak. Memecah satu bagian menjadi beberapa material
 dapat mengubah penempatan extras pada GLTFLoader dan membutuhkan adaptasi runtime.
 

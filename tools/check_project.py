@@ -9,6 +9,10 @@ ROOT = Path(__file__).resolve().parents[1]
 REQUIRED_VENDOR = [
     "three/build/three.module.js", "three/build/three.core.js",
     "three/examples/jsm/loaders/GLTFLoader.js",
+    "three/examples/jsm/loaders/DRACOLoader.js",
+    "three/examples/jsm/libs/draco/gltf/draco_decoder.js",
+    "three/examples/jsm/libs/draco/gltf/draco_decoder.wasm",
+    "three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js",
     "three/examples/jsm/controls/OrbitControls.js",
     "three/examples/jsm/postprocessing/EffectComposer.js",
     "three/examples/jsm/postprocessing/RenderPass.js",
@@ -21,7 +25,7 @@ def vendor_ready():
     try:
         manifest = json.loads((ROOT / "static/vendor/manifest.json").read_text())
         return (manifest.get("installed") is True and manifest.get("three") == "0.180.0"
-                and manifest.get("gsap") == "3.13.0"
+                and manifest.get("gsap") == "3.13.0" and manifest.get("draco") is True
                 and all((ROOT / "static/vendor" / path).is_file() for path in REQUIRED_VENDOR))
     except (OSError, ValueError):
         return False

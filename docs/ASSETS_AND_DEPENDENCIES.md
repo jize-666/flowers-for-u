@@ -11,6 +11,9 @@ tidak dimasukkan ke dalam ZIP.
 - `hero-flower.glb`: cosmos stylized, 23 kelopak, morph Closed.
 - `flower.glb`: daisy stylized, 25 kelopak, morph Closed.
 - `tulip.glb`: tulip stylized, 6 kelopak, morph Closed.
+- Keempat model di atas ada dua versi: sumber di `blender/models/` dan versi
+  Draco untuk web di `static/models/` (dibuat dengan `npm run models`).
+- Kupu-kupu dan bunga kecil dibuat langsung oleh kode, tanpa file tambahan.
 - `paper.webp`, `grain.png`: tekstur prosedural.
 - `garden-desktop.webp`, `garden-mobile.webp`: tangkapan taman 3D;
   hanya dipakai sebagai fallback, bukan pengganti model pada mode utama.
@@ -41,8 +44,11 @@ Lisensi source project ini tidak menggantikan lisensi dependensi. Periksa file
 lisensi paket dan ketentuan resmi sebelum redistribusi library. Installer tidak
 mengunduh font, menjalankan lifecycle script npm, atau memodifikasi library.
 
+Decoder Draco berasal dari paket Three.js yang sama, jadi versinya selalu cocok.
+
 ## Alat pengembangan opsional
 
+glTF Transform 4.5.1 dan draco3dgltf 1.5.7 untuk mengompres model;
 Blender untuk native editing, Node.js untuk tes JS dan tool preview, Playwright
 untuk tes browser, numpy/Pillow/VTK untuk regenerasi fallback, dan ffmpeg untuk
 regenerasi audio. Semua itu tidak perlu dipasang untuk hanya memakai aset jadi
