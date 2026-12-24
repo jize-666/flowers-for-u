@@ -33,6 +33,9 @@ const shape = /* glsl */ `
   varying float vHalf;
 
   const float PI = 3.14159265;
+  // Seen from further away, threads keep at least a pixel and petals read a little broader.
+  float slim = 0.0;
+  float broad = 1.0;
 
   float ramp(float a, float b, float x) { return smoothstep(a, b, x); }
   // Chord of an arc: length, starting angle and total turn. Stable when straight.
@@ -67,7 +70,7 @@ const shape = /* glsl */ `
     // Narrow claw, widest past the middle, blunt tip.
     float w = mix(0.12, 0.285, ramp(0.0, 0.60, t));
     float e = max(0.0, (t - 0.70) / 0.30);
-    return w * sqrt(max(0.0, 1.0 - pow(e, 2.4) * 0.995));
+    return broad * w * sqrt(max(0.0, 1.0 - pow(e, 2.4) * 0.995));
   }
 
   vec3 place(vec2 q) {
@@ -203,10 +206,10 @@ const shape = /* glsl */ `
       float tilt = mix(0.15, 1.35 + 0.5 * (seed - 0.5), ramp(0.6, 0.95, b));
       vec2 l2 = t2 * cos(tilt) + m2 * sin(tilt);
       vec2 k2 = vec2(-l2.y, l2.x);
-      float r = 0.052 * sqrt(max(0.0, 1.0 - pow(abs(v * 2.0 - 1.0), 3.2))) * (1.0 - 0.28 * pow(abs(cos(turn)), 6.0));
+      float r = max(0.052, slim * 1.5) * sqrt(max(0.0, 1.0 - pow(abs(v * 2.0 - 1.0), 3.2))) * (1.0 - 0.28 * pow(abs(cos(turn)), 6.0));
       return toWorld(root + c + l2 * (v * 2.0 - 1.0) * half_ + k2 * cos(turn) * r, az, sideways + sway + sin(turn) * r * 1.35) + vec3(0.0, uHeight, 0.0);
     }
-    float r = mix(0.040, 0.021, s) * (1.0 - 0.12 * isStyle) + isStyle * 0.022 * ramp(0.985, 1.0, s);
+    float r = max(slim, mix(0.040, 0.021, s) * (1.0 - 0.12 * isStyle)) + isStyle * 0.022 * ramp(0.985, 1.0, s);
     return toWorld(root + c + m2 * cos(turn) * r, az, sideways + sway + sin(turn) * r) + vec3(0.0, uHeight, 0.0);
   }
 
@@ -257,9 +260,47 @@ const surface = /* glsl */ `
 
 const isPetal = "(vKind > 3.5 && vKind < 4.5)";
 
-function patch(shader, uniforms, depthOnly) {
+/**
+ * In a field every stalk carries its own place, height and moment to open.
+ * uBloom and uHeight then stop being uniforms and are worked out per stalk.
+ */
+const fieldShape = `
+  attribute vec4 aSpot;  // x, z, scale, yaw
+  attribute vec4 aStalk; // height, delay, shade, sway phase
+  attribute float aGround; // height of the ground there
+  uniform float uField;
+  uniform float uPixel;
+  uniform float uBroad;
+  float uBloom;
+  float uHeight;
+  varying float vShade;
+  vec3 turned(vec3 p) {
+    float c = cos(aSpot.w), s = sin(aSpot.w);
+    return vec3(p.x * c + p.z * s, p.y, p.z * c - p.x * s);
+  }
+` + shape.replace("uniform float uBloom;", "").replace("uniform float uHeight;", "");
+
+function patch(shader, uniforms, depthOnly, field = false) {
   Object.assign(shader.uniforms, uniforms);
-  shader.vertexShader = shape + shader.vertexShader
+  if (field) {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <beginnormal_vertex>", `
+        uBloom = clamp(uField * 1.55 - aStalk.y, 0.0, 1.0);
+        uHeight = aStalk.x * mix(0.16, 1.0, smoothstep(0.0, 0.34, uBloom));
+        vShade = aStalk.z;
+        broad = uBroad;
+        slim = 0.55 * uPixel * -(modelViewMatrix * vec4(aSpot.x, uHeight * aSpot.z, aSpot.y, 1.0)).z / aSpot.z;
+        #include <beginnormal_vertex>
+      `)
+      .replace("#include <defaultnormal_vertex>", "objectNormal = turned(objectNormal);\n#include <defaultnormal_vertex>")
+      .replace("#include <project_vertex>", `
+        transformed.xz += transformed.y / uHeight * uWind * (vec2(sin(uTime * 0.8 + aStalk.w), cos(uTime * 0.6 + aStalk.w)) * 0.75
+          + vec2(0.85, 0.20) * sin(uTime * 0.95 - aSpot.x * 0.55 + aSpot.y * 0.25));
+        transformed = turned(transformed) * aSpot.z * smoothstep(0.0, 0.05, uBloom) + vec3(aSpot.x, aGround, aSpot.y);
+        #include <project_vertex>
+      `);
+  }
+  shader.vertexShader = (field ? fieldShape : shape) + shader.vertexShader
     .replace("#include <beginnormal_vertex>", `
       #include <beginnormal_vertex>
       vec3 here = place(aUv);
@@ -279,6 +320,10 @@ function patch(shader, uniforms, depthOnly) {
       vHalf = tepalWidth(aUv.y);
     `);
   if (depthOnly) return;
+  if (field) {
+    shader.fragmentShader = "varying float vShade;\n" + shader.fragmentShader
+      .replace("#include <roughnessmap_fragment>", "diffuseColor.rgb *= vShade;\n#include <roughnessmap_fragment>");
+  }
   shader.fragmentShader = surface + shader.fragmentShader
     .replace("#include <color_fragment>", `
       #include <color_fragment>
@@ -352,11 +397,13 @@ function patch(shader, uniforms, depthOnly) {
         vec3 look = normalize(vViewPosition);
         // Thin tissue: light from behind comes through deeper and warmer.
         float through = max(0.0, -dot(normal, sun)) * 0.55 + 0.45 * pow(max(0.0, dot(look, -sun)), 3.0);
-        totalEmissiveRadiance += diffuseColor.rgb * through * 0.36 * (1.0 - 0.5 * midrib(vPart));
+        totalEmissiveRadiance += diffuseColor.rgb * through * (vKind > 7.5 ? 0.12 : 0.36) * (1.0 - 0.5 * midrib(vPart));
         // Domed cells send light back at low angles: a velvet edge.
         float rim = pow(1.0 - abs(dot(normal, look)), 3.0);
         totalEmissiveRadiance += mix(diffuseColor.rgb, uBack, 0.5) * rim * 0.22;
-        totalEmissiveRadiance += diffuseColor.rgb * uGlow;
+        totalEmissiveRadiance += diffuseColor.rgb * uGlow * (vKind > 7.5 ? 0.0 : 1.0);
+      } else if (vKind > 4.5) {
+        totalEmissiveRadiance += uFilament * uGlow * 3.0;
       }
     `)
     .replace("#include <aomap_fragment>", `
@@ -372,8 +419,17 @@ function patch(shader, uniforms, depthOnly) {
     `);
 }
 
+/** Columns and rows of every part: the sample, the flower in the middle, the first rows, the rest. */
+const DETAIL = {
+  sample: { scape: [14, 40], bract: [14, 22], pedicel: [8, 10], ovary: [12, 10], tube: [12, 8], tepal: [12, 46], filament: [6, 34], anther: [12, 12], style: [6, 40] },
+  hero: { scape: [12, 20], bract: [8, 14], pedicel: [8, 8], ovary: [10, 7], tube: [10, 5], tepal: [12, 40], filament: [6, 28], anther: [9, 8], style: [6, 30] },
+  near: { scape: [8, 8], bract: [5, 8], pedicel: [6, 5], ovary: [7, 4], tube: [7, 2], tepal: [8, 28], filament: [4, 18], anther: [5, 4], style: [4, 16] },
+  middle: { scape: [6, 6], bract: [3, 5], pedicel: [4, 3], ovary: [5, 2], tube: [5, 1], tepal: [4, 15], filament: [3, 10], anther: [4, 2], style: [3, 10] },
+  far: { scape: [4, 4], bract: [2, 3], pedicel: [3, 2], ovary: [4, 1], tube: [4, 1], tepal: [2, 9], filament: [2, 6], anther: [3, 1], style: [2, 6] },
+};
+
 /** One stalk with its ring of flowers, as a single mesh and a single draw call. */
-function umbelGeometry(random, florets) {
+function umbelGeometry(random, florets, detail = DETAIL.sample) {
   const data = { position: [], normal: [], aUv: [], aKind: [], aFloret: [], aPart: [] };
   const index = [];
   const none = [0, 0, 0, 0];
@@ -392,8 +448,8 @@ function umbelGeometry(random, florets) {
       index.push(a, a + 1, b, a + 1, b + 1, b);
     }
   };
-  grid(KIND.scape, 14, 40, none, none);
-  for (const angle of [0.5, 0.5 + Math.PI]) grid(KIND.bract, 14, 22, none, [angle, angle > 2 ? 1 : 0, random() * 6.28, random()]);
+  grid(KIND.scape, ...detail.scape, none, none);
+  for (const angle of [0.5, 0.5 + Math.PI]) grid(KIND.bract, ...detail.bract, none, [angle, angle > 2 ? 1 : 0, random() * 6.28, random()]);
   const order = Array.from({ length: florets - 1 }, (_, i) => i).sort((a, b) => (a * 5 + 2) % 7 - (b * 5 + 2) % 7);
   for (let f = 0; f < florets; f += 1) {
     const inner = f === florets - 1;
@@ -401,20 +457,20 @@ function umbelGeometry(random, florets) {
     const azimuth = inner ? random() * 6.28 : (f + (random() - 0.5) * 0.35) / (florets - 1) * Math.PI * 2;
     const elevation = inner ? 0.82 : [0.10, 0.44, 0.20, 0.52, 0.02, 0.36][f % 6] + (random() - 0.5) * 0.12;
     const floret = [azimuth, elevation, (inner ? 1 : order.indexOf(f) / florets) * 0.28, random()];
-    grid(KIND.pedicel, 8, 10, floret, none);
-    grid(KIND.ovary, 12, 10, floret, none);
-    grid(KIND.tube, 12, 8, floret, none);
+    grid(KIND.pedicel, ...detail.pedicel, floret, none);
+    grid(KIND.ovary, ...detail.ovary, floret, none);
+    grid(KIND.tube, ...detail.tube, floret, none);
     for (let k = 0; k < 6; k += 1) {
       const layer = k % 2;
       const angle = k / 6 * Math.PI * 2 + 0.52 + (random() - 0.5) * 0.16;
-      grid(KIND.tepal, 12, 46, floret, [angle, 4.3 * (0.94 + random() * 0.12), random() * 6.28, layer * 0.5 + random() * 0.499]);
+      grid(KIND.tepal, ...detail.tepal, floret, [angle, 4.3 * (0.94 + random() * 0.12), random() * 6.28, layer * 0.5 + random() * 0.499]);
     }
     for (let k = 0; k < 6; k += 1) {
       const part = [k / 6 * Math.PI * 2 + (random() - 0.5) * 0.3, 7.4 * (0.90 + random() * 0.16), random(), random()];
-      grid(KIND.filament, 6, 34, floret, part);
-      grid(KIND.anther, 12, 12, floret, part);
+      grid(KIND.filament, ...detail.filament, floret, part);
+      grid(KIND.anther, ...detail.anther, floret, part);
     }
-    grid(KIND.style, 6, 40, floret, [Math.PI + 0.3, 8.3, random(), random()]);
+    grid(KIND.style, ...detail.style, floret, [Math.PI + 0.3, 8.3, random(), random()]);
   }
   const geometry = new THREE.BufferGeometry();
   for (const [name, size] of [["position", 3], ["normal", 3], ["aUv", 2], ["aKind", 1], ["aFloret", 4], ["aPart", 4]]) {
@@ -425,14 +481,23 @@ function umbelGeometry(random, florets) {
   return geometry;
 }
 
+const PALETTE_KEYS = { uFace: "face", uDeep: "deep", uBack: "back", uFilament: "filament", uFilamentTip: "filamentTip", uAnther: "anther", uPollen: "pollen", uBud: "bud" };
+
+function paletteUniforms() {
+  return { ...Object.fromEntries(Object.keys(PALETTE_KEYS).map(name => [name, { value: new THREE.Color() }])), uGlow: { value: 0 } };
+}
+
+function applyPalette(uniforms, name) {
+  for (const [uniform, key] of Object.entries(PALETTE_KEYS)) uniforms[uniform].value.set(PALETTES[name][key]);
+  uniforms.uGlow.value = PALETTES[name].glow;
+}
+
 export class SpiderLily {
   constructor({ palette = "red", seed = 21, florets = 7, sun = new THREE.Vector3(-3, 6, 4) } = {}) {
     this.geometry = umbelGeometry(seededRandom(seed), florets);
     this.uniforms = {
       uBloom: { value: 1 }, uTime: { value: 0 }, uWind: { value: 1 }, uHeight: { value: SCAPE_HEIGHT }, uSun: { value: sun },
-      uFace: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uBack: { value: new THREE.Color() },
-      uFilament: { value: new THREE.Color() }, uFilamentTip: { value: new THREE.Color() }, uAnther: { value: new THREE.Color() }, uPollen: { value: new THREE.Color() }, uBud: { value: new THREE.Color() },
-      uGlow: { value: 0 },
+      ...paletteUniforms(),
     };
     this.material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.55, metalness: 0 });
     this.material.onBeforeCompile = shader => patch(shader, this.uniforms, false);
@@ -447,17 +512,47 @@ export class SpiderLily {
     this.setPalette(palette);
   }
 
-  setPalette(name) {
-    const colors = PALETTES[name];
-    for (const [uniform, key] of [["uFace", "face"], ["uDeep", "deep"], ["uBack", "back"], ["uFilament", "filament"], ["uFilamentTip", "filamentTip"], ["uAnther", "anther"], ["uPollen", "pollen"], ["uBud", "bud"]]) {
-      this.uniforms[uniform].value.set(colors[key]);
-    }
-    this.uniforms.uGlow.value = colors.glow;
-  }
+  setPalette(name) { applyPalette(this.uniforms, name); }
 
   dispose() {
     this.geometry.dispose();
     this.material.dispose();
     this.depth.dispose();
   }
+}
+
+/** Many stalks in one draw call. Spots are { x, z, scale, yaw, height, delay, shade }. */
+export class LilyField {
+  constructor({ spots, detail = "far", palette = "red", seed = 5, florets = 6, sun }) {
+    const source = umbelGeometry(seededRandom(seed), florets, DETAIL[detail]);
+    this.geometry = new THREE.InstancedBufferGeometry();
+    for (const name of Object.keys(source.attributes)) this.geometry.setAttribute(name, source.attributes[name]);
+    this.geometry.setIndex(source.index);
+    const random = seededRandom(seed + 100);
+    const spot = [], stalk = [], ground = [];
+    for (const { x, z, scale, yaw, y = 0, height = 1, delay = 0, shade = 1 } of spots) {
+      ground.push(y);
+      spot.push(x, z, scale, yaw);
+      stalk.push(SCAPE_HEIGHT * height, delay, shade, random() * 6.28);
+    }
+    this.geometry.setAttribute("aSpot", new THREE.InstancedBufferAttribute(new Float32Array(spot), 4));
+    this.geometry.setAttribute("aStalk", new THREE.InstancedBufferAttribute(new Float32Array(stalk), 4));
+    this.geometry.setAttribute("aGround", new THREE.InstancedBufferAttribute(new Float32Array(ground), 1));
+    this.geometry.instanceCount = this.count = spots.length;
+    this.uniforms = { uField: { value: 0 }, uPixel: { value: 0.001 }, uBroad: { value: 1.22 }, uTime: { value: 0 }, uWind: { value: 1 }, uSun: { value: sun }, ...paletteUniforms() };
+    applyPalette(this.uniforms, palette);
+    this.material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.55, metalness: 0 });
+    this.material.onBeforeCompile = shader => patch(shader, this.uniforms, false, true);
+    this.material.customProgramCacheKey = () => "spider-lily-field-1";
+    this.mesh = new THREE.Mesh(this.geometry, this.material);
+    this.mesh.frustumCulled = false;
+  }
+
+  /** World size of one screen pixel at distance 1. */
+  resize(pixel) { this.uniforms.uPixel.value = pixel; }
+
+  /** Spots are listed in order of importance, so fewer of them still make a full field. */
+  show(share) { this.geometry.instanceCount = Math.max(1, Math.round(this.count * share)); }
+
+  dispose() { this.geometry.dispose(); this.material.dispose(); }
 }

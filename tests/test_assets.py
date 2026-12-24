@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class AssetTests(unittest.TestCase):
     def test_glb_buffers_morphs_and_metadata(self):
         for path in (ROOT / 'blender' / 'models').glob('*.glb'):
+            if path.name == 'tree.glb': continue  # not a flower: see the test below
             with self.subTest(model=path.name):
                 raw = path.read_bytes()
                 magic, version, length = struct.unpack_from('<4sII', raw)
@@ -57,14 +58,26 @@ class AssetTests(unittest.TestCase):
                 self.assertEqual(struct.unpack_from('<4sII', raw), (b'glTF', 2, len(raw)))
                 doc = json.loads(raw[20:20+struct.unpack_from('<I', raw, 12)[0]])
                 self.assertIn('KHR_draco_mesh_compression', doc['extensionsRequired'])
-                self.assertGreater(next(n for n in doc['nodes'] if n.get('name') == 'Flower')['extras']['height'], 0)
+                flower = source.name != 'tree.glb'
+                if flower: self.assertGreater(next(n for n in doc['nodes'] if n.get('name') == 'Flower')['extras']['height'], 0)
                 for node in doc['nodes']:
                     if 'mesh' not in node: continue
                     primitive = doc['meshes'][node['mesh']]['primitives'][0]
                     self.assertIn('KHR_draco_mesh_compression', primitive['extensions'])
                     self.assertNotIn('targets', primitive)
-                    if node['extras']['part'] == 2: self.assertIn('_CLOSED', primitive['attributes'])
+                    if flower and node['extras']['part'] == 2: self.assertIn('_CLOSED', primitive['attributes'])
                 self.assertLess(len(raw), source.stat().st_size / 3)
+
+    def test_tree_has_wood_veins_and_branch_lines(self):
+        raw = (ROOT / 'static/models/tree.glb').read_bytes()
+        doc = json.loads(raw[20:20+struct.unpack_from('<I', raw, 12)[0]])
+        self.assertEqual({n['name'] for n in doc['nodes'] if 'mesh' in n}, {'Wood', 'Veins'})
+        lines = json.loads((ROOT / 'static/models/tree-branches.json').read_text())
+        lines = lines['lines'] if isinstance(lines, dict) else lines
+        self.assertGreater(len(lines), 100)
+        self.assertTrue(all(len(line) % 4 == 0 and all(math.isfinite(v) for v in line) for line in lines))
+        for name in ['bark-color.webp', 'bark-normal.webp', 'moon.webp']:
+            self.assertGreater((ROOT / 'static/textures' / name).stat().st_size, 0)
 
     def test_required_assets_exist(self):
         for path in ['static/textures/paper.webp','static/textures/grain.png','static/textures/garden-desktop.webp','static/textures/garden-mobile.webp','static/audio/night-garden.ogg','static/audio/night-garden.mp3','static/icons/sprite.svg','static/icons/favicon.svg']:

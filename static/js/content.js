@@ -8,5 +8,4 @@ export function applyContent() {
   words[1].textContent = CONTENT.headingAccent;
   document.querySelector(".hero-subtitle").textContent = CONTENT.subtitle;
   document.querySelector("#garden-hint span").textContent = CONTENT.hint;
-  document.querySelector(".footer-line").textContent = CONTENT.farewell;
 }

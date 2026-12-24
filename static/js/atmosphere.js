@@ -62,6 +62,9 @@ export class Atmosphere {
     this.uniforms.uDpr.value = Math.min(devicePixelRatio || 1, profile.dpr);
   }
 
+  /** The specks of dust keep the viewer company from one garden to the other. */
+  travel(x) { this.particles.position.x = x; }
+
   update(time, reducedMotion) {
     this.uniforms.uTime.value = reducedMotion ? 0 : time;
   }

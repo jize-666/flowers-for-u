@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { CONFIG, CONTENT, FLOWERS, QUALITY } from "../static/js/config.js";
 import { clamp, damp, seededRandom, windOffset, buildTypingSchedule, visibleCharacterCount, isIntentionalClick, visibleFlowerIds } from "../static/js/utils.js";
+import { dragDirection } from "../static/js/journey.js";
 
 test("only three specific flowers are letter triggers", () => {
   assert.deepEqual(FLOWERS.filter(f => f.trigger).map(f => f.id), ["moonflower", "ivory", "blush"]);
@@ -105,4 +106,15 @@ test("quality budget never hides a trigger, even if all flowers become triggers"
 test("configuration contains editable heading, hint and positive typing durations", () => {
   assert.ok(CONTENT.heading && CONTENT.headingAccent && CONTENT.hint);
   assert.ok(CONFIG.letter.characterSeconds > 0 && CONFIG.letter.openDuration > 0);
+});
+
+test("a sideways drag travels only when it is long or quick", () => {
+  const drag = values => dragDirection({ dy: 0, milliseconds: 600, width: 390, ...values });
+  assert.equal(drag({ dx: -40 }), 0);
+  assert.equal(drag({ dx: -130 }), 1);
+  assert.equal(drag({ dx: 130 }), -1);
+  assert.equal(drag({ dx: -130, dy: 120 }), 0);
+  assert.equal(drag({ dx: -70, milliseconds: 90 }), 1);
+  assert.equal(drag({ dx: -200, width: 1440 }), 0);
+  assert.equal(drag({ dx: -320, width: 1440 }), 1);
 });

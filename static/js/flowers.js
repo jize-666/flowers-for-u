@@ -96,7 +96,7 @@ const surfacePrelude = /* glsl */ `
 `;
 
 /** Draco decoder that ships with this Three.js version, so the two always match. */
-function createDecoder() {
+export function createDecoder() {
   const decoder = new DRACOLoader().setDecoderPath(import.meta.resolve("three/addons/libs/draco/gltf/"));
   try {
     // Pages with a strict security policy refuse WebAssembly; the script decoder still works there.

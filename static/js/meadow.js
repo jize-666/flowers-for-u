@@ -32,19 +32,21 @@ const common = /* glsl */ `
 const shade = /* glsl */ `
   uniform vec3 uFog;
   uniform float uFogDensity;
+  uniform vec3 uPool;
+  uniform vec3 uMoon;
   varying float vDepth;
   varying float vSeed;
   varying vec2 vField;
   vec3 atmosphere(vec3 color) {
     // A soft pool of rose light under the letter flowers, moonlight elsewhere.
     float pool = exp(-dot(vField * vec2(0.24, 0.34), vField * vec2(0.24, 0.34)));
-    color *= mix(vec3(0.66, 0.84, 0.92), vec3(1.5, 1.34, 1.16), pool);
+    color *= mix(uMoon, uPool, pool);
     float fog = 1.0 - exp(-uFogDensity * uFogDensity * vDepth * vDepth);
     return mix(color, uFog, fog);
   }
 `;
 
-function bladeGeometry() {
+export function bladeGeometry() {
   const position = [], index = [], rows = 6;
   for (let i = 0; i < rows; i += 1) {
     const t = i / (rows - 1);
@@ -169,9 +171,13 @@ export class Meadow {
     this.uniforms = {
       uTime: { value: 0 }, uGrowth: this.growth,
       uFog: { value: new THREE.Color(CONFIG.horizon) }, uFogDensity: { value: 0.043 },
+      uMoon: { value: new THREE.Color(0.66, 0.84, 0.92) }, uPool: { value: new THREE.Color(1.5, 1.34, 1.16) },
     };
     this.dpr = { value: 1 };
     this.objects = [];
+    // Sky, stars and ground belong to both gardens; everything in "home" only to the first.
+    this.home = new THREE.Group();
+    scene.add(this.home);
     this.wild = [];
     this.posies = [];
     this.createSky();
@@ -184,9 +190,9 @@ export class Meadow {
     this.setQuality(quality);
   }
 
-  add(object) {
+  add(object, parent = this.home) {
     object.frustumCulled = false;
-    this.scene.add(object);
+    parent.add(object);
     this.objects.push(object);
     return object;
   }
@@ -216,7 +222,7 @@ export class Meadow {
         }
       `,
     });
-    this.sky = this.add(new THREE.Mesh(new THREE.SphereGeometry(60, 48, 32), material));
+    this.sky = this.add(new THREE.Mesh(new THREE.SphereGeometry(60, 48, 32), material), this.scene);
     this.sky.renderOrder = -1;
   }
 
@@ -242,7 +248,8 @@ export class Meadow {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = (1.6 + 2.4 * pow(aSeed, 5.0)) * uDpr; }`,
       fragmentShader: `varying float vLight; void main() { float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vec3(0.82, 0.88, 1.0), vLight * (1.0 - smoothstep(0.15, 0.5, d))); }`,
     });
-    this.add(new THREE.Points(geometry, material));
+    this.stars = this.add(new THREE.Points(geometry, material), this.scene);
+    this.stars.renderOrder = -0.8;
   }
 
   createGround() {
@@ -252,8 +259,8 @@ export class Meadow {
         void main() { vField = position.xz; vSeed = 0.0; vec4 mv = modelViewMatrix * vec4(position, 1.0); vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`,
       fragmentShader: shade + `void main() { gl_FragColor = vec4(atmosphere(vec3(0.006, 0.013, 0.010)), 1.0); }`,
     });
-    const geometry = new THREE.PlaneGeometry(120, 90).rotateX(-Math.PI / 2);
-    this.add(new THREE.Mesh(geometry, material)).position.y = CONFIG.groundY - 0.02;
+    const geometry = new THREE.PlaneGeometry(200, 90).rotateX(-Math.PI / 2);
+    this.add(new THREE.Mesh(geometry, material), this.scene).position.y = CONFIG.groundY - 0.02;
   }
 
   /** Uneven tufts look planted by nature; an even random spread looks like noise. */
@@ -311,7 +318,8 @@ export class Meadow {
           vec3 root = vec3(0.006, 0.016, 0.012);
           vec3 tip = mix(vec3(0.060, 0.150, 0.076), vec3(0.165, 0.225, 0.092), vSeed * vSeed);
           vec3 color = mix(root, tip, pow(clamp(vHeight, 0.0, 1.0), 1.25));
-          color *= 0.86 + 0.22 * vSide * vSide;
+          // Clamped: on a blade seen edge-on, antialiasing reads far outside it and bloom made a white square of that.
+          color *= 0.86 + 0.22 * min(1.0, vSide * vSide);
           color += vec3(0.055, 0.085, 0.075) * smoothstep(0.62, 1.0, vHeight);
           gl_FragColor = vec4(atmosphere(color), 1.0);
         }
@@ -481,7 +489,7 @@ export class Meadow {
     this.halos = this.homes.map(() => new THREE.Sprite(new THREE.SpriteMaterial({
       map: this.haloTexture, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
     })));
-    this.scene.add(...this.halos);
+    this.home.add(...this.halos);
   }
 
   setQuality(name) {
@@ -490,6 +498,14 @@ export class Meadow {
     this.wild.forEach(({ mesh, share }) => { mesh.geometry.instanceCount = Math.round(profile.wildflowers * share); });
     this.posies.forEach(({ mesh, share }) => { mesh.geometry.instanceCount = Math.round(profile.posies * share); });
     this.dpr.value = Math.min(devicePixelRatio || 1, profile.dpr);
+  }
+
+  /** The sky is endless: it walks along, and turns violet on the way to the tree. */
+  travel(x, tint) {
+    this.sky.position.x = this.stars.position.x = x;
+    this.uniforms.uFog.value.copy(tint.horizon);
+    this.uniforms.uFogDensity.value = tint.haze;
+    this.sky.material.uniforms.uZenith.value.copy(tint.zenith);
   }
 
   /** Call after the flowers have moved so the fireflies stay with their blossoms. */
@@ -508,9 +524,10 @@ export class Meadow {
   }
 
   dispose() {
-    this.halos.forEach(halo => { this.scene.remove(halo); halo.material.dispose(); });
+    this.home.removeFromParent();
+    this.halos.forEach(halo => { halo.material.dispose(); });
     this.haloTexture.dispose();
     new Set(this.objects.map(object => object.material)).forEach(material => material.dispose());
-    this.objects.forEach(object => { this.scene.remove(object); object.geometry.dispose(); });
+    this.objects.forEach(object => { object.removeFromParent(); object.geometry.dispose(); });
   }
 }

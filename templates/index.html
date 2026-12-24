@@ -25,7 +25,7 @@
   <canvas
     id="garden-canvas"
     tabindex="0"
-    aria-label="Interactive flower garden. Drag gently to look around, scroll to zoom, or use Tab to find the flowers with hidden notes."
+    aria-label="Interactive flower garden. Drag gently to look around, swipe sideways or use the arrow keys to reach the second garden, scroll to zoom, or use Tab to find the flowers with hidden notes."
   ></canvas>
 
   <div
@@ -56,13 +56,6 @@
     aria-label="Flowers with hidden letters"
   ></div>
 
-  <header class="site-header">
-    <div class="header-note">
-      <span class="status-dot"></span>
-      A LITTLE WORLD, MADE WITH CARE
-    </div>
-  </header>
-
   <main class="hero" id="hero">
     <h1 class="hero-title">
       <span class="hero-word">A quiet little place,</span>
@@ -81,6 +74,28 @@
     <span>Touch the ones that glow.</span>
   </div>
 
+  <nav aria-label="Move between the gardens">
+    <button
+      class="garden-path is-back"
+      id="garden-back"
+      type="button"
+      aria-label="Back to the first garden"
+      hidden
+    >
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"></path></svg>
+    </button>
+
+    <button
+      class="garden-path is-next"
+      id="garden-next"
+      type="button"
+      aria-label="Walk to the second garden"
+      hidden
+    >
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"></path></svg>
+    </button>
+  </nav>
+
   <button
     class="skip-intro"
     id="skip-intro"
@@ -91,8 +106,6 @@
   </button>
 
   <footer class="site-footer">
-    <p class="footer-line">Stay a while.</p>
-
     <div
       class="garden-controls"
       aria-label="Garden controls"

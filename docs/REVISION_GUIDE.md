@@ -6,7 +6,7 @@ setelah mengganti GLB. Simpan salinan project sebelum menjalankan generator aset
 
 ## Judul halaman
 
-Ubah `CONTENT.heading`, `headingAccent`, `subtitle`, `hint`, dan `farewell`.
+Ubah `CONTENT.heading`, `headingAccent`, `subtitle`, dan `hint`. Kalimat kupu-kupu raksasa ada di `CONFIG.grove.message`.
 Semua teks itu dipasang oleh `content.js` pada mode 3D maupun mode ringan.
 
 ## Pesan dan tampilan surat

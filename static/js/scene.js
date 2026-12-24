@@ -7,16 +7,33 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { CONFIG, QUALITY } from "./config.js";
 import { damp } from "./utils.js";
 
+const lerp = THREE.MathUtils.lerp;
+const color = value => new THREE.Color(value);
+/** Everything that changes between the rose garden and the grove, as [there, here] pairs. */
+const MOOD = {
+  zenith: [color(CONFIG.background), color(CONFIG.grove.background)],
+  horizon: [color(CONFIG.horizon), color(CONFIG.grove.horizon)],
+  sky: [color(0xc4dedb), color(0xa3a6d2)], ground: [color(0x0e1e18), color(0x16121f)], hemisphere: [1.8, 1.25],
+  key: [color(0xffeadd), color(0xf0e2ea)], keyLight: [3.6, 2.3],
+  rim: [color(0x81b8cc), color(0x9fa6ff)], rimLight: [2.4, 4.2],
+};
+
 export class GardenScene {
   constructor(canvas, quality, reducedMotion) {
     this.canvas = canvas;
     this.reducedMotion = reducedMotion;
     this.pointer = { x: 0, y: 0 };
     this.parallax = { value: 1 };
+    this.walk = { at: 0 };
+    this.pull = 0;
+    this.pulled = 0;
+    this.base = 0;
+    this.sway = { x: 0, y: 0 };
+    this.tint = { zenith: new THREE.Color(), horizon: new THREE.Color(), haze: 0.043 };
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(CONFIG.background);
     this.scene.fog = new THREE.FogExp2(CONFIG.horizon, 0.035);
-    this.camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, innerWidth / innerHeight, 0.1, 80);
+    this.camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, innerWidth / innerHeight, 0.1, 110);
     this.rig = new THREE.Group();
     this.rig.add(this.camera);
     this.scene.add(this.rig);
@@ -56,7 +73,8 @@ export class GardenScene {
   }
 
   addLights() {
-    this.scene.add(new THREE.HemisphereLight(0xc4dedb, 0x0e1e18, 1.8));
+    const sky = new THREE.HemisphereLight(0xc4dedb, 0x0e1e18, 1.8);
+    this.scene.add(sky);
     const key = new THREE.DirectionalLight(0xffeadd, 3.6);
     key.position.set(-3, 6, 6);
     this.scene.add(key);
@@ -69,6 +87,7 @@ export class GardenScene {
     const fill = new THREE.DirectionalLight(0x95a981, 0.6);
     fill.position.set(-5, 1, 1);
     this.scene.add(fill);
+    this.lights = { sky, key, rim, rose };
   }
 
   setQuality(name) {
@@ -90,21 +109,90 @@ export class GardenScene {
     const height = innerHeight;
     this.camera.aspect = width / height;
     // Preserve the central composition on portrait screens without narrowing the garden.
-    this.camera.fov = width / height < 0.85 ? 56 : CONFIG.camera.fov;
-    this.camera.updateProjectionMatrix();
+    this.zoom();
     this.renderer.setSize(width, height, false);
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.setSize(width, height);
   }
 
+  /** The second garden is seen a little wider. Portrait screens are wide enough already. */
+  zoom() {
+    const fov = this.camera.aspect < 0.85 ? 56 : lerp(CONFIG.camera.fov, CONFIG.grove.camera.fov, this.walk.at);
+    // Looking up the hill needs a lower camera than the first garden allows.
+    this.controls.maxPolarAngle = lerp(1.63, 1.72, this.walk.at);
+    if (this.camera.fov === fov && this.zoomed === this.camera.aspect) return;
+    this.zoomed = this.camera.aspect;
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
+  }
+
   update(delta, motionEnabled) {
-    if (this.controls.enabled) this.controls.update(delta);
     const active = motionEnabled && !this.reducedMotion && matchMedia("(pointer: fine)").matches;
     const strength = active ? CONFIG.camera.parallax * this.parallax.value : 0;
-    this.rig.position.x = damp(this.rig.position.x, this.pointer.x * strength, 2.4, delta);
-    this.rig.position.y = damp(this.rig.position.y, this.pointer.y * strength * 0.42, 2.4, delta);
+    this.sway.x = damp(this.sway.x, this.pointer.x * strength, 2.4, delta);
+    this.sway.y = damp(this.sway.y, this.pointer.y * strength * 0.42, 2.4, delta);
+    this.pulled = damp(this.pulled, this.pull, this.pull ? 14 : 5, delta);
+    this.rig.position.set(this.sway.x, this.sway.y, 0);
+    // Walking and pulling move the camera and its target together, so orbiting is not disturbed.
+    const base = this.walk.at * CONFIG.grove.x + this.pulled;
+    this.camera.position.x += base - this.base;
+    this.controls.target.x += base - this.base;
+    this.base = base;
+    if (this.controls.enabled) this.controls.update(delta);
     this.scene.updateMatrixWorld();
   }
+
+  /** Colours of sky, fog and light for a point on the way: 0 is the first garden, 1 the grove. */
+  setMood(t, crown = 0) {
+    const { sky, key, rim, rose } = this.lights;
+    const mix = (target, [a, b]) => target.lerpColors(a, b, t);
+    mix(this.tint.zenith, MOOD.zenith);
+    mix(this.tint.horizon, MOOD.horizon);
+    this.scene.background.copy(this.tint.zenith);
+    this.scene.fog.color.copy(this.tint.horizon);
+    this.scene.fog.density = lerp(0.035, CONFIG.grove.haze, t);
+    this.tint.haze = lerp(0.043, CONFIG.grove.haze, t);
+    mix(sky.color, MOOD.sky);
+    mix(sky.groundColor, MOOD.ground);
+    sky.intensity = lerp(...MOOD.hemisphere, t);
+    mix(key.color, MOOD.key);
+    key.intensity = lerp(...MOOD.keyLight, t);
+    mix(rim.color, MOOD.rim);
+    rim.intensity = lerp(...MOOD.rimLight, t);
+    // One lamp serves both gardens. It changes place halfway, where it is dark.
+    const there = t > 0.5;
+    const near = Math.min(1, Math.abs(t - 0.5) * 2.5);
+    rose.color.set(there ? 0xc3a4f2 : 0xed9eba);
+    rose.distance = there ? 48 : 11;
+    rose.position.set(there ? CONFIG.grove.x + 0.8 : 1.8, there ? 12.5 : 3.4, there ? -28.5 : 2.8);
+    rose.intensity = (there ? 230 * crown : 13) * near;
+  }
+
+  beginWalk() {
+    this.pull = 0;
+    // Drop the leftover spin of the last drag, or it would come back on arrival.
+    this.controls.enableDamping = false;
+    this.controls.update();
+    this.controls.enableDamping = true;
+    this.controls.enabled = false;
+    this.left = this.camera.position.clone();
+    this.left.x -= this.base;
+  }
+
+  /** Turns back to the front view while walking, a step further away in the middle. */
+  placeCamera(t) {
+    const { x, z } = CONFIG.camera, { at } = this.walk;
+    this.home ??= new THREE.Vector3();
+    this.home.set(x, lerp(CONFIG.camera.y, CONFIG.grove.camera.y, at), z);
+    this.camera.position.lerpVectors(this.left, this.home, t);
+    this.camera.position.x += this.base;
+    this.camera.position.z += Math.sin(Math.PI * t) * 1.6;
+    this.controls.target.set(this.base, lerp(CONFIG.camera.targetY, CONFIG.grove.camera.targetY, at), 0);
+    this.zoom();
+    this.camera.lookAt(this.controls.target);
+  }
+
+  endWalk() { this.controls.enabled = true; }
 
   focus(timeline, position) {
     this.controls.enabled = false;

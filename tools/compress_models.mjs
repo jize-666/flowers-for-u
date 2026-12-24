@@ -7,6 +7,7 @@
  * Reads blender/models/*.glb and writes static/models/*.glb. Draco leaves glTF
  * morph targets uncompressed, so the bud shape of every petal travels as two
  * ordinary vertex attributes (_CLOSED and _CLOSED_NORMAL) that flowers.js reads.
+ * The tree repeats its bark many times, so its texture coordinates keep more bits.
  */
 import { readdir, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -39,7 +40,7 @@ for (const name of (await readdir(source)).filter(file => file.endsWith(".glb"))
     method: KHRDracoMeshCompression.EncoderMethod.EDGEBREAKER,
     encodeSpeed: 0,
     decodeSpeed: 5,
-    quantizationBits: { POSITION: 14, NORMAL: 10, COLOR: 9, TEX_COORD: 12, GENERIC: 12 },
+    quantizationBits: { POSITION: 14, NORMAL: 10, COLOR: 9, TEX_COORD: name === "tree.glb" ? 14 : 12, GENERIC: 12 },
   });
   await io.write(target, document);
   const [before, after] = [await stat(input), await stat(target)].map(file => Math.round(file.size / 1024));

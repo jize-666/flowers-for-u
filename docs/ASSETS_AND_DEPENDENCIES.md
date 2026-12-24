@@ -2,7 +2,7 @@
 
 ## Aset kreatif yang disertakan
 
-Semua model bunga, tekstur kertas, grain, ikon SVG, serta ambience sintetis
+Kecuali tekstur kulit kayu di bawah, semua model bunga, tekstur kertas, grain, ikon SVG, serta ambience sintetis
 32 detik dibuat khusus untuk paket ini. Tidak ada model marketplace, cuplikan
 musik pihak ketiga, atau rekaman suara yang digunakan. Video referensi pengguna
 tidak dimasukkan ke dalam ZIP.
@@ -13,7 +13,16 @@ tidak dimasukkan ke dalam ZIP.
 - `tulip.glb`: tulip stylized, 6 kelopak, morph Closed.
 - Keempat model di atas ada dua versi: sumber di `blender/models/` dan versi
   Draco untuk web di `static/models/` (dibuat dengan `npm run models`).
-- Kupu-kupu dan bunga kecil dibuat langsung oleh kode, tanpa file tambahan.
+- `tree.glb`, `tree-branches.json`: pohon taman kedua, diadaptasi dari pohon di
+  portofolio milik pembuat web ini, tanpa wajah. Dibuat dengan `tools/build_tree.py`.
+- `bark-color.webp`, `bark-normal.webp`: "Bark Brown 02" oleh Rob Tuytel, Poly Haven,
+  lisensi CC0 (https://polyhaven.com/a/bark_brown_02), diperkecil untuk web.
+- `moon.webp`: foto bulan NASA/GSFC/Arizona State University (Lunar Reconnaissance
+  Orbiter), domain publik
+  (https://commons.wikimedia.org/wiki/File:Moon_nearside_LRO.jpg), diolah dengan
+  `tools/build_moon.py`.
+- Kupu-kupu, bunga kecil, spider lily, sulur, bukit, sungai dan lentera dibuat
+  langsung oleh kode, tanpa file tambahan.
 - `paper.webp`, `grain.png`: tekstur prosedural.
 - `garden-desktop.webp`, `garden-mobile.webp`: tangkapan taman 3D;
   hanya dipakai sebagai fallback, bukan pengganti model pada mode utama.

@@ -7,7 +7,6 @@ export const CONTENT = Object.freeze({
   letterTitle: "Between the petals",
   message: "I don’t know if words can always explain everything. So I made this little place instead — a place you can return to whenever you want, and remember that there was once someone who thought of you in this much detail.",
   signature: "Always yours.",
-  farewell: "Stay a while.",
 });
 
 export const CONFIG = Object.freeze({
@@ -84,6 +83,23 @@ export const CONFIG = Object.freeze({
     strength: 0.28,
     radius: 0.48,
     threshold: 0.86,
+  },
+
+  // The second garden: spider lilies under the glowing tree, to the right of the first.
+  grove: {
+    x: 38,
+    travel: 2.6,
+    background: "#06050f",
+    horizon: "#181530",
+    hint: "One blue, among the red.",
+    // Lower and wider than in the first garden, looking up the hill to the tree.
+    camera: { fov: 42, y: 4.0, targetY: 4.72 },
+    haze: 0.0115,
+    // Written in light by the giant butterfly. Two lines on phones, one on wide screens.
+    // Times in seconds: the crossing, one beat of the wings, how long the words stay, the wait until it returns.
+    // Where the moon stands and how large it is, in half screen heights from the middle: partly behind the tree.
+    moon: { wide: { x: 0.655, y: 0.675, size: 0.108 }, phone: { x: 0.235, y: 0.685, size: 0.066 } },
+    message: { lines: ["Especially for", "beautiful Apryle"], flight: 9.5, beat: 0.95, hold: 8, pause: 26 },
   },
 
   audio: {
@@ -352,6 +368,10 @@ export const QUALITY = Object.freeze({
     wildflowers: 420,
     posies: 150,
     butterflies: 7,
+    specks: 4600,
+    tendrils: 12000,
+    drifts: 3400,
+    lilies: [22, 26, 96], // front rows, middle, far field
     bloom: true,
   },
 
@@ -363,6 +383,10 @@ export const QUALITY = Object.freeze({
     wildflowers: 280,
     posies: 120,
     butterflies: 6,
+    specks: 3600,
+    tendrils: 8600,
+    drifts: 2500,
+    lilies: [20, 22, 70],
     bloom: true,
   },
 
@@ -374,6 +398,10 @@ export const QUALITY = Object.freeze({
     wildflowers: 300,
     posies: 110,
     butterflies: 5,
+    specks: 3000,
+    tendrils: 6200,
+    drifts: 1800,
+    lilies: [16, 14, 46],
     bloom: false,
   },
 });

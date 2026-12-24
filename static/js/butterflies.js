@@ -35,7 +35,7 @@ function smoothOutline(points, count) {
 }
 
 /** Wings and body in one mesh, so every butterfly costs a single draw call. */
-function createGeometry() {
+export function createGeometry() {
   const data = { position: [], normal: [], uv: [], color: [], aWing: [] };
   const indices = [];
   const push = (x, y, z, nx, ny, nz, u, v, tone, wing) => {
@@ -102,7 +102,7 @@ function createGeometry() {
 }
 
 /** Paint scales, veins, a dark margin and pale spots for one palette. */
-function createWingTexture(palette, random) {
+export function createWingTexture(palette, random) {
   const size = 512;
   const canvas = document.createElement("canvas");
   canvas.width = size;
@@ -179,7 +179,7 @@ function createWingTexture(palette, random) {
   return texture;
 }
 
-function createMaterial(texture, uniforms) {
+export function createMaterial(texture, uniforms) {
   const material = new THREE.MeshStandardMaterial({
     map: texture, emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: 0.24,
     vertexColors: true, roughness: 0.55, metalness: 0, side: THREE.DoubleSide,

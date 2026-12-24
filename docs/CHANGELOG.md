@@ -14,6 +14,15 @@
 - Judul memudar selama bunga mekar dan hilang saat mekar penuh; bintang lalu muncul satu per satu.
 - Perbaikan: mode ringan tidak lagi tertahan di layar loading.
 - Perbaikan: di layar sentuh, surat langsung tertutup lagi setelah bunga diketuk.
+- Taman kedua, dicapai dengan menggeser ke samping, tombol panah, atau roda mouse mendatar: red spider lily dengan satu blue spider lily di tengah (`static/js/grove.js`, `static/js/spiderlily.js`). Perpindahannya diatur di `static/js/journey.js`.
+- Di belakangnya ada bukit dengan sungai, delapan lentera batu, batu pijakan, hamparan lili, pinus dan kabut (`static/js/hillside.js`), menuju pohon besar bersulur menyala (`static/js/tendrils.js`). Sebagian sulur menjuntai sampai hampir ke rumput.
+- Seekor kupu-kupu raksasa melintasi taman kedua; bintik cahaya dari tiap kepakannya menyusun sebuah kalimat (`static/js/messenger.js`, teks dan waktunya di `CONFIG.grove.message`).
+- Bulan purnama di belakang pohon, dengan awan tipis, dua barisan gunung dan kabut yang bergeser sendiri-sendiri (`static/js/moon.js`, letak dan ukuran di `CONFIG.grove.moon`).
+- Sulur dan bunga taman kedua mengayun mengikuti angin yang lewat.
+- Mengulang taman pertama juga mengulang taman kedua, lengkap dengan kupu-kupu dan kalimatnya.
+- Teks "A little world, made with care" dan "Stay a while." dihapus.
+- Taman kedua baru dimuat setelah taman pertama selesai mekar, dan hanya taman yang terlihat yang digambar. Jumlah lili, sulur dan rumput diatur di QUALITY.
+- Perbaikan: helai rumput yang tampak dari samping tidak lagi memunculkan kotak putih menyala.
 - Gambar mode ringan diambil dari taman 3D baru. `tools/render_previews.py` masih menggambar taman versi lama.
 
 # v1.1

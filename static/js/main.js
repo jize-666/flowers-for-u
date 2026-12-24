@@ -8,7 +8,9 @@ import { Butterflies } from "./butterflies.js";
 import { FlowerInteraction } from "./interaction.js";
 import { LetterController } from "./letter.js";
 import { GardenAudio } from "./audio.js";
-import { CONFIG } from "./config.js";
+import { CONFIG, CONTENT } from "./config.js";
+import { Grove } from "./grove.js";
+import { Journey } from "./journey.js";
 
 export async function start({ progress = () => {} } = {}) {
   const gsap = window.gsap;
@@ -16,7 +18,8 @@ export async function start({ progress = () => {} } = {}) {
   const canvas = document.querySelector("#garden-canvas");
   const media = matchMedia("(prefers-reduced-motion: reduce)");
   const state = { phase: "loading", quality: matchMedia("(pointer: coarse)").matches || innerWidth < 650 ? "low" : "high", automaticQuality: true, motion: !media.matches };
-  let scene, garden, meadow, butterflies, atmosphere, interaction, letter, audio;
+  let scene, garden, meadow, butterflies, atmosphere, interaction, letter, audio, grove, journey;
+  let bloomed = false; // whether the second garden has already grown once
   let frame = 0;
   let intro, words, stars;
   let disposed = false;
@@ -44,6 +47,8 @@ export async function start({ progress = () => {} } = {}) {
     words?.kill();
     stars?.kill();
     listeners.abort();
+    journey?.dispose();
+    grove?.dispose();
     interaction?.dispose();
     letter?.dispose();
     audio?.dispose();
@@ -57,9 +62,9 @@ export async function start({ progress = () => {} } = {}) {
   try {
     scene = new GardenScene(canvas, state.quality, media.matches);
     const templates = await FlowerGarden.load(value => progress(0.12 + value * 0.80));
-    garden = new FlowerGarden(scene.scene, templates, state.quality, media.matches);
     meadow = new Meadow(scene.scene, state.quality);
-    butterflies = new Butterflies(scene.scene, garden, scene.camera, state.quality, media.matches);
+    garden = new FlowerGarden(meadow.home, templates, state.quality, media.matches);
+    butterflies = new Butterflies(meadow.home, garden, scene.camera, state.quality, media.matches);
     atmosphere = new Atmosphere(scene.scene, state.quality);
     const letterFlowers = garden.flowers.filter(flower => flower.definition.trigger);
     audio = new GardenAudio(gsap);
@@ -74,6 +79,7 @@ export async function start({ progress = () => {} } = {}) {
         timeline.to(atmosphere.uniforms.uFocus, { value: 0.45, duration: 0.7 }, 0);
         audio.focus(true);
         replayButton.disabled = true;
+        journey.refresh();
       },
       onBlur: timeline => {
         state.phase = "letter-closing";
@@ -89,18 +95,65 @@ export async function start({ progress = () => {} } = {}) {
           scene.controls.enabled = true;
           replayButton.disabled = false;
           interaction.update();
+          journey.refresh();
           announce("Back in the garden.");
         }
       },
     });
     interaction = new FlowerInteraction({
       canvas, camera: scene.camera, garden, gsap,
-      canInteract: () => state.phase === "exploring",
+      canInteract: () => state.phase === "exploring" && journey?.place === 0 && !journey.moving,
       onChoose: (flower, element) => {
         if (state.phase !== "exploring" || !flower.definition.trigger) return;
         letter.open(flower, element);
       },
     });
+    const groveLight = () => grove?.growth.tendrils.value ?? 0;
+    function moved(at) {
+      scene.setMood(at, groveLight());
+      meadow.travel(at * CONFIG.grove.x, scene.tint);
+      atmosphere.travel(at * CONFIG.grove.x);
+      // Each garden is only drawn while it can be seen.
+      meadow.home.visible = at < 0.76;
+      if (!grove) return;
+      grove.group.visible = at > 0.10;
+      grove.arrive.value = Math.min(1, Math.max(0, (at - 0.10) / 0.36));
+    }
+    moved(0);
+    const setHint = place => { hint.querySelector("span").textContent = place ? CONFIG.grove.hint : CONTENT.hint; };
+    journey = new Journey({
+      canvas, scene, gsap,
+      canTravel: () => state.phase === "exploring",
+      reducedMotion: () => media.matches || !state.motion,
+      onMove: moved,
+      onLeave: (from, place) => {
+        interaction.setHover(null);
+        replayButton.disabled = true;
+        gsap.to(hint, { autoAlpha: 0, duration: 0.5, overwrite: true });
+        sampleWarmup = elapsed;
+        sampleDuration = 0;
+        sampleCount = 0;
+        if (place === 1 && !bloomed) {
+          bloomed = true;
+          // It is already coming up when you get there.
+          growGrove(media.matches ? 0 : CONFIG.grove.travel * 0.45);
+        }
+      },
+      onArrive: place => {
+        replayButton.disabled = false;
+        if (place === 0) grove.messenger.rest();
+        if (place === 1 && grove.open && !media.matches) grove.messenger.begin(1.2);
+        setHint(place);
+        gsap.to(hint, { autoAlpha: 1, duration: 0.9, overwrite: true });
+        announce(place ? "The second garden: red spider lilies with a single blue one, under a glowing tree." : "Back in the first garden.");
+      },
+    });
+    let groveIntro;
+    function growGrove(delay = 0) {
+      groveIntro?.kill();
+      groveIntro = gsap.timeline();
+      grove.grow(groveIntro, delay, media.matches);
+    }
     canvas.addEventListener("webglcontextlost", event => {
       event.preventDefault();
       state.phase = "context-lost";
@@ -114,7 +167,7 @@ export async function start({ progress = () => {} } = {}) {
       announce(notice.textContent);
     }, options);
     canvas.addEventListener("webglcontextrestored", () => location.reload(), options);
-    window.addEventListener("resize", () => { scene.resize(); meadow.setQuality(state.quality); atmosphere.setQuality(state.quality); }, options);
+    window.addEventListener("resize", () => { scene.resize(); meadow.setQuality(state.quality); atmosphere.setQuality(state.quality); sizeGrove(); }, options);
     window.addEventListener("pointermove", event => {
       scene.pointer.x = event.clientX / innerWidth * 2 - 1;
       scene.pointer.y = -(event.clientY / innerHeight * 2 - 1);
@@ -127,6 +180,8 @@ export async function start({ progress = () => {} } = {}) {
     }, options);
     window.addEventListener("pagehide", event => { if (!event.persisted) dispose(); }, options);
 
+    function sizeGrove() { grove?.resize(scene.camera, innerHeight, scene.renderer.getPixelRatio()); }
+
     function applyQuality(name, automatic = false) {
       state.quality = name;
       scene.setQuality(name);
@@ -134,6 +189,8 @@ export async function start({ progress = () => {} } = {}) {
       meadow.setQuality(name);
       butterflies.setQuality(name);
       atmosphere.setQuality(name);
+      grove?.setQuality(name);
+      sizeGrove();
       qualityTime = elapsed;
       sampleDuration = 0;
       sampleCount = 0;
@@ -173,6 +230,27 @@ export async function start({ progress = () => {} } = {}) {
       gsap.to(hint, { autoAlpha: 1, duration: media.matches ? 0.1 : 0.9 });
       announce("The garden is ready. Some flowers hold a hidden note. Explore with your mouse, or use Tab to find them.");
       sampleWarmup = elapsed;
+      journey.refresh();
+      openGrove();
+    }
+
+    /** The second garden loads only once the first one is up, so opening the page stays as fast as before. */
+    let opening;
+    function openGrove() {
+      opening ??= Grove.load().then(async assets => {
+        if (disposed) return;
+        grove = new Grove(scene.scene, assets, meadow, state.quality, announce);
+        sizeGrove();
+        grove.group.visible = true;
+        const ready = scene.renderer.compileAsync?.(grove.group, scene.camera, scene.scene);
+        grove.group.visible = journey.place === 1;
+        await ready;
+        if (disposed) return;
+        grove.warm = true; // drawn once out of sight, so the first walk does not stutter
+        journey.open = true;
+        journey.refresh();
+      }).catch(error => console.warn("Flowers For You: the second garden stays closed.", error.message));
+      return opening;
     }
 
     const heroText = ".hero-word, .hero-subtitle";
@@ -215,6 +293,7 @@ export async function start({ progress = () => {} } = {}) {
       if (disposed) return;
       state.phase = "intro";
       scene.controls.enabled = false;
+      journey.refresh();
       replayButton.disabled = true;
       motionButton.disabled = true;
       skipButton.hidden = media.matches;
@@ -244,7 +323,17 @@ export async function start({ progress = () => {} } = {}) {
       playSky(start + 0.20);
       if (media.matches) intro.progress(1);
     }
-    replayButton.addEventListener("click", () => { if (state.phase === "exploring") playIntro(true); }, options);
+    replayButton.addEventListener("click", () => {
+      if (state.phase !== "exploring" || journey.moving) return;
+      if (journey.place) growGrove(0.1);
+      else {
+        // The second garden starts over too, with its butterfly.
+        groveIntro?.kill();
+        grove?.reset();
+        bloomed = false;
+        playIntro(true);
+      }
+    }, options);
     skipButton.addEventListener("click", () => { if (state.phase === "intro") { intro?.progress(1); finishSky(); } }, options);
 
     function render(now) {
@@ -255,13 +344,23 @@ export async function start({ progress = () => {} } = {}) {
       if (document.hidden) return;
       const delta = Math.min(rawDelta, 0.05);
       if (state.motion) elapsed += delta;
-      garden.update(elapsed);
-      atmosphere.update(elapsed, media.matches);
       scene.update(delta, state.motion);
+      atmosphere.update(elapsed, media.matches);
+      if (meadow.home.visible) {
+        garden.update(elapsed);
+        butterflies.update(elapsed);
+      }
       meadow.update(media.matches ? 0 : elapsed, letterFlowers);
-      butterflies.update(elapsed);
+      if (grove && journey.place + scene.walk.at > 0) {
+        grove.update(media.matches ? 0 : elapsed);
+        scene.setMood(scene.walk.at, groveLight());
+      }
       interaction.update();
+      const warming = grove?.warm && !grove.group.visible;
+      if (warming) grove.group.visible = true;
       scene.render(delta);
+      if (warming) grove.group.visible = false;
+      if (grove) grove.warm = false;
       if (state.automaticQuality && state.motion && state.phase === "exploring" && elapsed - sampleWarmup > 8 && elapsed - qualityTime > 12) {
         sampleDuration += Math.min(rawDelta, 0.15);
         sampleCount += 1;
@@ -271,7 +370,8 @@ export async function start({ progress = () => {} } = {}) {
             else if (scene.renderer.getPixelRatio() > 1.5) {
               scene.limitPixelRatio(1.5);
               meadow.dpr.value = 1.5;
-            }
+              sizeGrove();
+            } else if (journey.place === 1 && grove.fullness === 1) grove.thin(state.quality);
           }
           sampleDuration = 0;
           sampleCount = 0;
@@ -293,7 +393,8 @@ export async function start({ progress = () => {} } = {}) {
 
     if (new URLSearchParams(location.search).has("debug")) {
       window.__FLOWERS_DEBUG__ = {
-        getState: () => ({ ...state, letter: letter.status, drawCalls: scene.renderer.info.render.calls, triangles: scene.renderer.info.render.triangles }),
+        journey, scene, getGrove: () => grove,
+        getState: () => ({ ...state, place: journey.place, secondGarden: journey.open, letter: letter.status, drawCalls: scene.renderer.info.render.calls, triangles: scene.renderer.info.render.triangles }),
         getTargets: () => garden.flowers.map(flower => {
           const p = flower.proxy.getWorldPosition(new THREE.Vector3()).project(scene.camera);
           return { id: flower.definition.id, trigger: Boolean(flower.definition.trigger), visible: flower.proxy.userData.pickable, x: (p.x + 1) * innerWidth / 2, y: (1 - p.y) * innerHeight / 2 };

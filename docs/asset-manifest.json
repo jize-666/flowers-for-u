@@ -101,6 +101,31 @@
       "sha256": "3414cf11007c0a0a4c8329d8ca196e145351aa9cd9df799a03c3710d678291ea",
       "triangles": 7608,
       "morph_meshes": 6
+    },
+    {
+      "path": "static/models/tree.glb",
+      "bytes": 435132,
+      "sha256": "5e1137dee57642ddea81de9c8ffe7aa48dd6a36b34a381ac30fe26b76e9bbeee"
+    },
+    {
+      "path": "static/models/tree-branches.json",
+      "bytes": 26629,
+      "sha256": "518f43985b63d54469b8e271dae1e085472fce53f72ae5ba5b692eb8a6b87acb"
+    },
+    {
+      "path": "static/textures/bark-color.webp",
+      "bytes": 220700,
+      "sha256": "c0da0ea4c04a7028373dfb1519d1b47439449cb027d63a42384735ba517790fd"
+    },
+    {
+      "path": "static/textures/bark-normal.webp",
+      "bytes": 228230,
+      "sha256": "083cc212689935d08d7fd0dac16bcc81213d881a90186230e6f675f2e8e39e2d"
+    },
+    {
+      "path": "static/textures/moon.webp",
+      "bytes": 158158,
+      "sha256": "033c354502a63fafac08f0a585446df8f7f3cb1c3a81a4019142c5e1338f21ce"
     }
   ]
 }
