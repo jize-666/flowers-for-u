@@ -47,6 +47,10 @@ def init(page):
     page.evaluate('async url => { const app = await import(url); await app.start({reason:"Local in-memory fallback test; WebGL/GSAP not tested here"}); document.querySelector("#loading-screen").hidden=true; }',url)
     page.wait_for_timeout(2400)
 
+def wait_for(page,state):page.wait_for_function('state=>document.querySelector("#letter-dialog").dataset.state===state',arg=state)
+def words(page):return page.locator('#letter-full').text_content()
+def written(page):return page.locator('.letter-sheet').first.evaluate('(el)=>el.classList.contains("is-written")')
+
 results=[]
 with sync_playwright() as p:
     executable = os.environ.get('CHROMIUM_PATH') or shutil.which('chromium')
@@ -62,49 +66,55 @@ with sync_playwright() as p:
     assert not page.locator('#letter-dialog').evaluate('(el)=>el.open')
     results.append('Background click does not open a letter.')
     page.locator('.fallback-hotspot').first.click()
-    page.wait_for_timeout(1850)
-    text=page.locator('#typed-message').inner_text()
-    assert 1<len(text)<100
-    results.append('Designated flower opens a letter; text starts only after paper entrance.')
-    print('Partial typing:',repr(text))
-    page.locator('#skip-typing').click()
-    assert len(page.locator('#typed-message').inner_text())>200
-    assert page.locator('#skip-typing').is_hidden()
-    results.append('Read-at-once completes the exact message and hides the control.')
+    wait_for(page,'open')
+    assert not written(page) and page.locator('#letter-action').inner_text()=='Show it all'
+    results.append('Designated flower opens a letter; words start only after the paper has unfolded.')
+    page.locator('#letter-action').click()
+    page.wait_for_function('document.querySelector("#letter-action").textContent==="Put it back"')
+    assert written(page)
+    results.append('Show it all completes the letter, then the same button puts it back.')
+    page.wait_for_timeout(1300)
     page.screenshot(path=str(OUT/'letter-desktop.png'))
-    page.keyboard.press('Escape');page.wait_for_timeout(850)
+    first=words(page)
+    page.keyboard.press('Escape');wait_for(page,'closed')
     assert not page.locator('#letter-dialog').evaluate('(el)=>el.open')
+    assert page.evaluate('document.activeElement.className')=='fallback-hotspot'
     results.append('Escape closes the letter and returns focus to its flower.')
+    letters=[]
     for i in [1,2,0]:
         page.locator('.fallback-hotspot').nth(i).click();page.wait_for_timeout(230)
-        page.keyboard.press('Escape');page.wait_for_timeout(750)
+        letters.append(words(page))
+        page.keyboard.press('Escape');wait_for(page,'closed')
         assert not page.locator('#letter-dialog').evaluate('(el)=>el.open')
     results.append('All three triggers work; closing during entrance cancels cleanly.')
-    page.locator('.fallback-hotspot').first.focus();page.keyboard.press('Enter');page.wait_for_timeout(1550)
-    assert page.locator('#letter-dialog').evaluate('(el)=>el.open')
+    assert len({first,*letters})==4 and letters[-1].endswith('Always yours.')
+    results.append('Every flower gives its own letter; the centre one gives the last letter once all three are read.')
+    page.locator('.fallback-hotspot').first.focus();page.keyboard.press('Enter');wait_for(page,'open')
+    assert written(page)
     assert page.evaluate('window.__audioPlayCalls')==0
-    page.keyboard.press('Escape');page.wait_for_timeout(800)
-    results.append('Keyboard activation works without starting audio.')
+    page.keyboard.press('Escape');wait_for(page,'closed')
+    results.append('Keyboard activation works without starting audio; a letter read before is there at once.')
     assert not errors,errors
     mobile=browser.new_page(viewport={'width':390,'height':844},device_scale_factor=1,is_mobile=True,has_touch=True)
     mobile_errors=[];mobile.on('pageerror',lambda error:mobile_errors.append(str(error)))
     init(mobile)
     mobile.screenshot(path=str(OUT/'mobile-lightweight.png'))
-    mobile.locator('.fallback-hotspot').first.tap();mobile.wait_for_timeout(1600)
-    mobile.locator('#skip-typing').tap()
-    box=mobile.locator('.letter-paper').bounding_box()
-    assert box['width']<=390 and box['x']>=0,box
+    mobile.locator('.fallback-hotspot').first.tap();wait_for(mobile,'open')
+    mobile.locator('#letter-action').tap()
+    mobile.wait_for_function('document.querySelector("#letter-action").textContent==="Put it back"')
+    box=mobile.locator('.letter-stage').bounding_box()
+    assert box['x']>=0 and box['x']+box['width']<=390 and box['y']>=0 and box['y']+box['height']<=844,box
+    mobile.wait_for_timeout(1300)
     mobile.screenshot(path=str(OUT/'letter-mobile.png'))
-    mobile.locator('#close-letter').tap();mobile.wait_for_timeout(800)
+    mobile.locator('#close-letter').tap();wait_for(mobile,'closed')
     assert not mobile.locator('#letter-dialog').evaluate('(el)=>el.open')
     assert not mobile_errors,mobile_errors
-    results.append('390 x 844 touch viewport: flower tap, readable paper, skip and close work without horizontal overflow.')
+    results.append('390 x 844 touch viewport: flower tap, whole letter in view, show it all and close work.')
     reduced=browser.new_page(viewport={'width':1366,'height':768},reduced_motion='reduce')
     init(reduced)
-    reduced.locator('.fallback-hotspot').first.click();reduced.wait_for_timeout(400)
-    assert len(reduced.locator('#typed-message').inner_text())>200
-    assert reduced.locator('#skip-typing').is_hidden()
-    results.append('Reduced-motion preference shows the full message without typewriter motion.')
+    reduced.locator('.fallback-hotspot').first.click();wait_for(reduced,'open')
+    assert written(reduced) and not reduced.locator('.letter-folds').count()
+    results.append('Reduced-motion preference shows the whole letter at once, without folds or writing.')
     browser.close()
 print(json.dumps({'mode':'local in-memory lightweight UI (not live Three.js/GSAP)','results':results,'page_errors':errors+mobile_errors},indent=2))
 (ROOT/'docs'/'ui-test-results.json').write_text(json.dumps({'mode':'local in-memory lightweight UI (not live Three.js/GSAP)','results':results,'page_errors':errors+mobile_errors},indent=2))

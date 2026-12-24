@@ -21,7 +21,7 @@ def run(url, headed=False):
     parts = urlsplit(url)
     query = dict(parse_qsl(parts.query))
     query.pop('fallback', None)
-    query['debug'] = '1'
+    query.update(debug='1', garden='1')  # without garden=1 the site starts with its opening page
     url = urlunsplit(parts._replace(query=urlencode(query)))
     output = ROOT / 'docs' / 'previews'
     output.mkdir(exist_ok=True)
@@ -45,19 +45,29 @@ def run(url, headed=False):
         assert not page.locator('#letter-dialog').evaluate('(el) => el.open')
         results.append('Background click leaves the letter closed.')
         page.screenshot(path=str(output / 'desktop-threejs.png'))
-        for flower_id in ['moonflower', 'ivory', 'blush']:
+
+        def read(flower_id):
             target = next(item for item in page.evaluate('window.__FLOWERS_DEBUG__.getTargets()') if item['id'] == flower_id)
             assert target['visible'], f'{flower_id} is not pickable'
             page.mouse.click(target['x'], target['y'])
-            page.wait_for_function('document.querySelector("#letter-dialog").open')
-            page.wait_for_timeout(1900)
-            text = page.locator('#typed-message').inner_text()
-            assert 0 < len(text) < 200, 'Typing did not begin gradually after the paper entrance.'
-            page.locator('#skip-typing').click()
-            assert len(page.locator('#typed-message').inner_text()) > 200
+            page.wait_for_function('window.__FLOWERS_DEBUG__.getState().letter === "open"')
+            sheet = page.locator('.letter-sheet').first
+            assert not sheet.evaluate('(el) => el.classList.contains("is-written")'), 'The words did not appear gradually after the paper opened.'
+            page.locator('#letter-action').click()
+            page.wait_for_function('document.querySelector(".letter-sheet").classList.contains("is-written")')
+            text = page.locator('#letter-full').text_content()
             page.keyboard.press('Escape')
-            page.wait_for_function('!document.querySelector("#letter-dialog").open')
-        results.append('All three actual 3D flower raycasts open the letter; typing, skip, and close work.')
+            page.wait_for_function('window.__FLOWERS_DEBUG__.getState().letter === "closed"')
+            return text
+
+        letters = [read(flower_id) for flower_id in ['moonflower', 'ivory', 'blush']]
+        assert len(set(letters)) == 3, 'Two flowers gave the same letter.'
+        results.append('All three actual 3D flower raycasts open their own letter; writing, showing it all, and closing work.')
+        page.wait_for_function('window.__FLOWERS_DEBUG__.getState().secondGarden', timeout=90000)
+        page.locator('#garden-hint button').click()
+        page.wait_for_function('window.__FLOWERS_DEBUG__.getState().place === 1 && window.__FLOWERS_DEBUG__.getGrove().ready', timeout=90000)
+        assert read('blue').endswith('Always yours.'), 'The blue flower does not hold the last letter.'
+        results.append('After the third letter the hint leads to the second garden, where the blue flower holds the last one.')
         assert page.evaluate('window.__audioStarts') == 0
         assert not errors, errors
         browser.close()

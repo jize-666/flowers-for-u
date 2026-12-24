@@ -30,7 +30,8 @@ export class Messenger {
     this.butterfly = new THREE.Mesh(createGeometry(), createMaterial(this.texture, this.wings));
     this.butterfly.material.emissiveIntensity = 0.5;
     this.butterfly.frustumCulled = false;
-    this.uniforms = { uClock: { value: -1 }, uDpr: dpr, uShown: { value: 0 }, uSmall: { value: 1 } };
+    this.voice = { value: 1 }; // the words fade with it while a letter is read
+    this.uniforms = { uClock: { value: -1 }, uDpr: dpr, uShown: { value: 0 }, uSmall: { value: 1 }, uVoice: this.voice };
     this.createSpecks();
     this.createDusk();
     this.group.add(this.dusk, this.butterfly, this.specks);
@@ -43,7 +44,7 @@ export class Messenger {
       uniforms: this.uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */ `
         attribute vec3 aFrom; attribute vec4 aSeed; attribute float aBirth;
-        uniform float uClock; uniform float uDpr; uniform float uSmall; varying float vGlow; varying float vTint;
+        uniform float uClock; uniform float uDpr; uniform float uSmall; uniform float uVoice; varying float vGlow; varying float vTint;
         void main() {
           float age = uClock - aBirth;
           bool stray = aSeed.w > 1.0;
@@ -59,7 +60,7 @@ export class Messenger {
           // From left to right the words turn back into dust and rise.
           float gone = clamp((uClock - ${END.toFixed(2)} - (position.x * 0.09 + 0.6) - aSeed.x * 0.7) / 2.2, 0.0, 1.0);
           p += gone * gone * vec3(0.9 + aSeed.x * 1.2 + 0.3 * sin(uClock * 2.0 + aSeed.y * 30.0), 0.7 + aSeed.y * 2.0, 0.0);
-          vGlow = seen * (1.0 - smoothstep(0.25, 1.0, gone));
+          vGlow = uVoice * seen * (1.0 - smoothstep(0.25, 1.0, gone));
           vTint = aSeed.z;
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_Position = vGlow > 0.002 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
@@ -178,6 +179,8 @@ export class Messenger {
 
   /** Sends the butterfly on its way, or shows the words at once when motion is not wanted. */
   begin(delay = 0, calm = false) {
+    this.voice.value = 1;
+    this.last = false;
     this.calm = calm;
     this.since = this.time.value + delay;
     this.spoken = false;
@@ -185,16 +188,26 @@ export class Messenger {
 
   rest() { this.since = Infinity; }
 
+  /** Lets the words fade and does not start again. A butterfly already on its way flies on. */
+  hush(timeline) {
+    this.last = true;
+    timeline.to(this.voice, { value: 0, duration: 0.7, ease: "sine.inOut" }, 0);
+  }
+
   update() {
     let clock = this.calm && this.since < Infinity ? FLIGHT + GATHER + 1 : this.time.value - this.since;
-    if (!this.calm && clock > END + LEAVE + PAUSE) { this.since = this.time.value; clock = 0; }
+    if (!this.calm && clock > END + LEAVE + PAUSE) {
+      if (this.last) return;
+      this.since = this.time.value;
+      clock = 0;
+    }
     const flying = !this.calm && clock >= 0 && clock <= FLIGHT;
     this.uniforms.uClock.value = clock;
     this.specks.visible = clock >= 0 && clock < END + LEAVE;
-    this.uniforms.uShown.value = THREE.MathUtils.smoothstep(clock, FLIGHT * 0.12, FLIGHT * 0.55) * (1 - THREE.MathUtils.smoothstep(clock, END, END + LEAVE * 0.8));
+    this.uniforms.uShown.value = this.voice.value * THREE.MathUtils.smoothstep(clock, FLIGHT * 0.12, FLIGHT * 0.55) * (1 - THREE.MathUtils.smoothstep(clock, END, END + LEAVE * 0.8));
     this.dusk.visible = this.uniforms.uShown.value > 0;
     this.butterfly.visible = flying;
-    if (this.specks.visible && !this.spoken) { this.spoken = true; this.onSpeak(CONFIG.grove.message.lines.join(" ")); }
+    if (this.specks.visible && !this.spoken && !this.last) { this.spoken = true; this.onSpeak(CONFIG.grove.message.lines.join(" ")); }
     if (!flying) return;
     const { matrix, right, up, forward } = this.basis;
     this.where(clock, this.butterfly.position);

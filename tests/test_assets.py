@@ -80,7 +80,7 @@ class AssetTests(unittest.TestCase):
             self.assertGreater((ROOT / 'static/textures' / name).stat().st_size, 0)
 
     def test_required_assets_exist(self):
-        for path in ['static/textures/paper.webp','static/textures/grain.png','static/textures/garden-desktop.webp','static/textures/garden-mobile.webp','static/audio/night-garden.ogg','static/audio/night-garden.mp3','static/icons/sprite.svg','static/icons/favicon.svg']:
+        for path in ['static/textures/petal-paper.webp','static/textures/grain.png','static/textures/garden-desktop.webp','static/textures/garden-mobile.webp','static/audio/night-garden.ogg','static/audio/night-garden.mp3','static/icons/sprite.svg','static/icons/favicon.svg']:
             self.assertGreater((ROOT/path).stat().st_size,0)
         positions=json.loads((ROOT/'static/models/fallback-positions.json').read_text())
         for preset in positions.values():

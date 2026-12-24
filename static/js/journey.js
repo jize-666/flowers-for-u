@@ -88,7 +88,7 @@ export class Journey {
     this.place = place;
     this.moving = true;
     this.down = null;
-    const focused = this.buttons.includes(document.activeElement);
+    const { activeElement } = document, focused = this.buttons.includes(activeElement) || activeElement?.closest("#garden-hint");
     this.onLeave(from, place);
     this.refresh();
     scene.beginWalk();

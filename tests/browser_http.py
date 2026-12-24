@@ -52,14 +52,15 @@ def run():
                 assert 'Lightweight' in page.locator('#view-notice').inner_text()
                 checks.append('Blocked CDN falls back visibly; loading ends and the letter stays hidden.')
                 page.locator('.fallback-hotspot').first.click()
-                page.wait_for_timeout(1800)
-                text = page.locator('#typed-message').inner_text()
-                assert 0 < len(text) < 200
-                page.locator('#skip-typing').click()
-                assert len(page.locator('#typed-message').inner_text()) > 200
+                page.wait_for_function('document.querySelector("#letter-dialog").dataset.state === "open"')
+                sheet = page.locator('.letter-sheet').first
+                assert not sheet.evaluate('(el) => el.classList.contains("is-written")')
+                page.locator('#letter-action').click()
+                page.wait_for_function('document.querySelector(".letter-sheet").classList.contains("is-written")')
+                assert len(page.locator('#letter-full').text_content()) > 100
                 page.keyboard.press('Escape')
                 page.wait_for_function('!document.querySelector("#letter-dialog").open')
-                checks.append('Flower -> smooth native entrance -> typing -> read-at-once -> Escape works over HTTP.')
+                checks.append('Flower -> paper unfolds -> words appear -> show it all -> Escape works over HTTP.')
                 assert not errors, errors
                 browser.close()
         except Exception as error:

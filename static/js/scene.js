@@ -8,6 +8,7 @@ import { CONFIG, QUALITY } from "./config.js";
 import { damp } from "./utils.js";
 
 const lerp = THREE.MathUtils.lerp;
+const softly = t => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
 const color = value => new THREE.Color(value);
 /** Everything that changes between the rose garden and the grove, as [there, here] pairs. */
 const MOOD = {
@@ -194,27 +195,97 @@ export class GardenScene {
 
   endWalk() { this.controls.enabled = true; }
 
-  focus(timeline, position) {
+  /**
+   * Leans in to one flower. Its head is a sphere round `center`; it goes to the place
+   * on the screen given by `frame`: x and y of its middle and the share of the height it fills.
+   * `above` fixes the angle from which the flower is seen, for one with others in front of it.
+   * Returns a function that tells where on the screen it will be after so many seconds.
+   */
+  focus(timeline, { center, radius, above }, frame, calm = this.reducedMotion) {
     this.controls.enabled = false;
     this.saved = { position: this.camera.position.clone(), target: this.controls.target.clone() };
-    const target = this.controls.target.clone().lerp(position, 0.18);
+    // Measured from where the garden stands, in case a drag is still settling.
+    for (const point of Object.values(this.saved)) point.x -= this.base;
+    this.near = { center: center.clone(), radius, above };
+    this.near.view = this.closeView(frame);
     timeline.to(this.parallax, { value: 0, duration: 0.6 }, 0);
-    if (!this.reducedMotion) {
-      timeline.to(this.camera.position, { x: this.saved.position.x * 0.88 + position.x * 0.10, z: this.saved.position.z * 0.96, duration: 1.0, ease: "power2.inOut", onUpdate: () => this.camera.lookAt(this.controls.target) }, 0);
-      timeline.to(this.controls.target, { x: target.x, y: target.y, z: target.z, duration: 1.0, ease: "power2.inOut", onUpdate: () => this.camera.lookAt(this.controls.target) }, 0);
-    }
+    return this.glide(timeline, this.near.view, calm ? 0 : 1.5);
   }
 
-  restore(timeline) {
+  closeView({ x, y, size }) {
+    const { center, radius, above } = this.near, reach = Math.tan(this.camera.fov * Math.PI / 360), distance = radius / (reach * size);
+    const pitch = above === undefined ? 0.16 : above + Math.atan((1 - 2 * y) * reach);
+    const forward = new THREE.Vector3(0, -Math.sin(pitch), -Math.cos(pitch)), up = new THREE.Vector3(0, Math.cos(pitch), -Math.sin(pitch));
+    const position = center.clone().addScaledVector(forward, -distance).addScaledVector(up, (2 * y - 1) * distance * reach);
+    position.x -= (2 * x - 1) * distance * reach * this.camera.aspect;
+    return { position, target: position.clone().addScaledVector(forward, distance) };
+  }
+
+  /** The screen changed its shape while a letter was open. */
+  reframe(frame) {
+    if (!this.near) return;
+    Object.assign(this.near.view, this.closeView(frame));
+    if (!this.gliding) this.look(this.near.view);
+  }
+
+  look({ position, target }) {
+    this.camera.position.copy(position);
+    this.controls.target.copy(target);
+    this.camera.lookAt(target);
+  }
+
+  glide(timeline, goal, duration, at = 0) {
+    const from = { position: this.camera.position.clone(), target: this.controls.target.clone() };
+    const step = { value: 0 }, now = { position: new THREE.Vector3(), target: new THREE.Vector3() };
+    const between = share => {
+      for (const name of ["position", "target"]) now[name].lerpVectors(from[name], goal[name], share);
+      return now;
+    };
+    this.gliding = duration > 0;
+    if (duration) {
+      timeline.to(step, {
+        value: 1, duration, ease: softly,
+        onUpdate: () => this.look(between(step.value)),
+        onComplete: () => { this.gliding = false; },
+      }, at);
+    } else {
+      // Without motion: a cut, hidden in a short fade.
+      timeline.to(this.canvas, { opacity: 0, duration: 0.16 }, at);
+      timeline.call(() => this.look(goal), [], at + 0.17);
+      timeline.to(this.canvas, { opacity: 1, duration: 0.3 }, at + 0.2);
+    }
+    const { center } = this.near, probe = this.camera.clone(), spot = new THREE.Vector3();
+    return seconds => {
+      const { position, target } = between(duration ? softly(Math.min(1, Math.max(0, (seconds - at) / duration))) : 1);
+      probe.position.copy(position);
+      probe.lookAt(target);
+      probe.updateMatrixWorld();
+      spot.copy(center).project(probe);
+      return { x: (spot.x + 1) / 2, y: (1 - spot.y) / 2 };
+    };
+  }
+
+  restore(timeline, calm = this.reducedMotion, at = 0) {
     if (!this.saved) return;
-    const { position, target } = this.saved;
-    const duration = this.reducedMotion ? 0.12 : 0.8;
-    timeline.to(this.camera.position, { x: position.x, y: position.y, z: position.z, duration, ease: "power2.inOut", onUpdate: () => this.camera.lookAt(this.controls.target) }, 0);
-    timeline.to(this.controls.target, { x: target.x, y: target.y, z: target.z, duration, ease: "power2.inOut", onUpdate: () => this.camera.lookAt(this.controls.target) }, 0);
-    timeline.to(this.parallax, { value: 1, duration }, 0);
+    for (const point of Object.values(this.saved)) point.x += this.base;
+    const track = this.glide(timeline, this.saved, calm ? 0 : 1.15, at);
+    timeline.to(this.parallax, { value: 1, duration: 0.8 }, at);
+    this.saved = this.near = null;
+    return track;
   }
 
   render(delta) { this.composer.render(delta); }
+
+  /** Draws the scene where nobody sees it, so its shaders, textures and shapes are ready when they are needed. */
+  rehearse(draw = () => this.renderer.render(this.scene, this.camera)) {
+    // The same kind of target as in the composer: shaders for the screen itself would be different ones.
+    const target = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
+    this.renderer.setRenderTarget(target);
+    const done = draw();
+    this.renderer.setRenderTarget(null);
+    target.dispose();
+    return done;
+  }
 
   dispose() {
     this.controls.dispose();

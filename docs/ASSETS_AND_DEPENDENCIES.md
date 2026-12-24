@@ -23,7 +23,9 @@ tidak dimasukkan ke dalam ZIP.
   `tools/build_moon.py`.
 - Kupu-kupu, bunga kecil, spider lily, sulur, bukit, sungai dan lentera dibuat
   langsung oleh kode, tanpa file tambahan.
-- `paper.webp`, `grain.png`: tekstur prosedural.
+- `petal-paper.webp`: serat kertas surat, dibuat dengan `tools/build_paper.py`.
+- `paper.webp`, `grain.png`: tekstur prosedural. `paper.webp` adalah kertas surat
+  versi lama dan tidak dipakai lagi oleh halaman.
 - `garden-desktop.webp`, `garden-mobile.webp`: tangkapan taman 3D;
   hanya dipakai sebagai fallback, bukan pengganti model pada mode utama.
 - `night-garden.mp3`, `night-garden.ogg`: dua encoding ambience yang sama.

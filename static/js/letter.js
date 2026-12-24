@@ -1,1222 +1,442 @@
-import { CONFIG, CONTENT } from "./config.js";
+import { CONFIG } from "./config.js";
+import { clamp, seededRandom, writingSchedule } from "./utils.js";
 
-export class LetterController {
-  constructor({
-    gsap = null,
-    reducedMotion = false,
-    onFocus = () => {},
-    onBlur = () => {},
-    onState = () => {},
-  } = {}) {
-    this.gsap = gsap;
-    this.reducedMotion = reducedMotion;
-    this.onFocus = onFocus;
-    this.onBlur = onBlur;
-    this.onState = onState;
+// The way out of the flower, in milliseconds after the tap: the camera leans in first.
+// On the way home the same moves are played backwards, a little faster.
+const LEAN = 640, FLIGHT = 820, UNFOLD = 580, STAGGER = 200, HOMEWARD = 1.45;
+const LOWER = FLIGHT - 170, UPPER = LOWER + STAGGER, UNFOLDED = UPPER + UNFOLD;
+const PEEK = 0.34; // share of the flight in which the note still hangs in the flower
+const HURRY = 18; // how much faster the pen gets for "Show it all"
+const UNWRITTEN = "inset(-45% 108% -45% -8%)", WRITTEN = "inset(-45% -18% -45% -8%)";
+const SOFT = "cubic-bezier(.36, .04, .22, 1)";
 
-    this.status = "closed";
-    this.cycle = 0;
+const element = (name, className) => Object.assign(document.createElement(name), { className });
+const over = animations => Promise.all(animations.map(animation => animation.finished)).then(() => true, () => false);
 
-    this.events = new AbortController();
-
-    const options = {
-      signal: this.events.signal,
+/** An outline like torn handmade paper: long waves, small bites and tufts, worn corners. */
+export function tornOutline(width, height, { inset, depth, seed }) {
+  const random = seededRandom(seed), around = 2 * (width + height);
+  const noise = step => {
+    const count = Math.max(3, Math.round(around / step)), values = Array.from({ length: count }, () => random() - 0.5);
+    return u => {
+      const at = u * count, i = Math.floor(at), part = at - i;
+      return values[i % count] + (values[(i + 1) % count] - values[i % count]) * part * part * (3 - 2 * part);
     };
-
-    this.dialog = document.querySelector("#letter-dialog");
-    this.paper = this.dialog.querySelector(".letter-paper");
-    this.backdrop = this.dialog.querySelector(".letter-backdrop");
-    this.visual = this.dialog.querySelector(".letter-visual");
-    this.text = this.dialog.querySelector("#typed-message");
-    this.cursor = this.dialog.querySelector(".typing-cursor");
-    this.skip = this.dialog.querySelector("#skip-typing");
-    this.closeButton = this.dialog.querySelector("#close-letter");
-
-    this.openTimeline = null;
-    this.closeTimeline = null;
-    this.typingTween = null;
-    this.typingTimer = null;
-    this.nativeDelay = null;
-    this.cursorFrame = null;
-    this.resizeObserver = null;
-    this.previousFocus = null;
-
-    this.dialog.querySelector("#letter-title").textContent =
-      CONTENT.letterTitle;
-
-    this.dialog.querySelector("#letter-full-message").textContent =
-      CONTENT.message;
-
-    this.dialog.querySelector(".letter-layout").textContent =
-      CONTENT.message;
-
-    this.dialog.querySelector(".letter-signature").textContent =
-      CONTENT.signature;
-
-    this.resetCursor();
-
-    this.closeButton.addEventListener(
-      "click",
-      () => this.close(),
-      options
-    );
-
-    this.skip.addEventListener(
-      "click",
-      () => this.finishTyping(),
-      options
-    );
-
-    this.dialog.addEventListener(
-      "cancel",
-      event => {
-        event.preventDefault();
-        this.close();
-      },
-      options
-    );
-
-    // A tap on a flower opens the letter on pointerup; the browser then sends
-    // that tap's click to the new backdrop. Only close for presses begun there.
-    let pressedBackdrop = false;
-
-    this.dialog.addEventListener(
-      "pointerdown",
-      event => {
-        pressedBackdrop = event.target === this.backdrop;
-      },
-      options
-    );
-
-    this.backdrop.addEventListener(
-      "click",
-      () => {
-        if (pressedBackdrop) this.close();
-        pressedBackdrop = false;
-      },
-      options
-    );
-
-    window.addEventListener(
-      "resize",
-      () => this.queueCursorPosition(),
-      options
-    );
-
-    window.addEventListener(
-      "orientationchange",
-      () => this.queueCursorPosition(),
-      options
-    );
-
-    if (typeof ResizeObserver !== "undefined") {
-      this.resizeObserver =
-        new ResizeObserver(() => {
-          this.queueCursorPosition();
-        });
-
-      this.resizeObserver.observe(
-        this.visual
-      );
+  };
+  const waves = noise(58), bites = noise(15), tufts = noise(6);
+  const points = [], corner = 4;
+  let passed = 0;
+  for (const [length, place] of [
+    [width, (d, bite) => [d, bite]], [height, (d, bite) => [width - bite, d]],
+    [width, (d, bite) => [width - d, height - bite]], [height, (d, bite) => [bite, height - d]],
+  ]) {
+    for (let d = corner; d <= length - corner; d += 4) {
+      const u = (passed + d) / around;
+      points.push(place(d, Math.max(0, inset + depth * (waves(u) + 0.9 * bites(u) + 0.55 * tufts(u)))));
     }
-
-    if (document.fonts?.ready) {
-      document.fonts.ready.then(() => {
-        if (!this.events.signal.aborted) {
-          this.queueCursorPosition();
-        }
-      });
-    }
+    passed += length;
   }
+  return `polygon(${points.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(",")})`;
+}
+
+/**
+ * The letter: folded paper that comes out of a flower, opens, and is written by a speck of light.
+ * Its moves run in the browser's own animation engine, so they stay smooth while the garden is drawn.
+ * GSAP is only used to hand `onFocus` and `onBlur` a timeline for the camera; without it they get null.
+ * Both, and `onPlace`, may return a function that tells where on the screen the flower is after so many seconds.
+ */
+export class LetterController {
+  constructor({ gsap = null, reducedMotion = false, onFocus = () => {}, onBlur = () => {}, onPlace = () => {}, onState = () => {}, onLight = () => {} } = {}) {
+    Object.assign(this, { gsap, reducedMotion, onFocus, onBlur, onPlace, onState, onLight });
+    this.status = "closed";
+    this.turn = 0; // counts openings and closings, so that a late step can tell it is outdated
+    this.moves = [];
+    this.ink = [];
+    this.dialog = document.querySelector("#letter-dialog");
+    for (const name of ["dusk", "stage", "note", "shadow", "sheet", "words", "light"]) this[name] = this.dialog.querySelector(`.letter-${name}`);
+    this.faces = [...this.sheet.querySelectorAll(".sheet-edge, .sheet-face")];
+    this.closeButton = this.dialog.querySelector("#close-letter");
+    this.action = this.dialog.querySelector("#letter-action");
+    this.events = new AbortController();
+    const options = { signal: this.events.signal };
+
+    this.closeButton.addEventListener("click", () => this.close(), options);
+    this.action.addEventListener("click", () => {
+      if (this.writing) this.hurry();
+      else if (!this.justWritten) this.close();
+    }, options);
+    this.sheet.addEventListener("click", event => { if (this.writing && !event.target.closest("button")) this.hurry(); }, options);
+    this.dialog.addEventListener("cancel", event => { event.preventDefault(); this.close(); }, options);
+    // The browser may also close it by itself, for example on a second Escape.
+    this.dialog.addEventListener("close", () => { if (this.status === "opening" || this.status === "open") this.close(true); }, options);
+    // A tap on a flower opens the letter on pointerup; the browser then sends that tap's
+    // click to the new dialog. Only close for presses begun there, and not for a double tap.
+    let pressed = false;
+    const outside = target => target === this.dialog || target === this.dusk || target === this.stage;
+    this.dialog.addEventListener("pointerdown", event => { pressed = outside(event.target) && performance.now() - this.opened > 600; }, options);
+    this.dialog.addEventListener("click", event => {
+      if (pressed && outside(event.target)) this.close();
+      pressed = false;
+    }, options);
+    for (const name of ["wheel", "touchmove"]) this.dialog.addEventListener(name, () => { this.following = false; }, { ...options, passive: true });
+    // One frame later, when the camera knows the new shape of the screen too.
+    window.addEventListener("resize", () => requestAnimationFrame(() => this.resized()), options);
+    this.warm();
+  }
+
+  /** A closed dialog loads no pictures, and the paper should be there on the first tap. */
+  warm() {
+    const [, source] = getComputedStyle(this.faces.at(-1)).backgroundImage.match(/url\("?([^")]+)"?\)/) ?? [];
+    if (source) new Image().src = source;
+    document.fonts?.load?.(`24px "La Belle Aurore"`).catch(() => {});
+  }
+
+  get calm() { return this.reducedMotion; }
 
   setState(status) {
     this.status = status;
-    this.onState(status);
     this.dialog.dataset.state = status;
+    this.onState(status, this.flower);
   }
 
-  resetCursor() {
-    if (!this.cursor) {
-      return;
-    }
-
-    if (this.cursorFrame !== null) {
-      cancelAnimationFrame(
-        this.cursorFrame
-      );
-
-      this.cursorFrame = null;
-    }
-
-    this.cursor.style.position =
-      "absolute";
-
-    this.cursor.style.left =
-      "0px";
-
-    this.cursor.style.top =
-      "0px";
-
-    this.cursor.style.opacity =
-      "0";
-  }
-
-  queueCursorPosition() {
-    if (
-      !this.dialog.open ||
-      !this.paper.classList.contains(
-        "is-typing"
-      )
-    ) {
-      return;
-    }
-
-    if (this.cursorFrame !== null) {
-      cancelAnimationFrame(
-        this.cursorFrame
-      );
-    }
-
-    this.cursorFrame =
-      requestAnimationFrame(() => {
-        this.cursorFrame = null;
-        this.positionCursor();
-      });
-  }
-
-  positionCursor() {
-    if (
-      !this.dialog.open ||
-      !this.cursor ||
-      !this.visual
-    ) {
-      return;
-    }
-
-    const node =
-      this.text.firstChild;
-
-    if (
-      !node ||
-      node.nodeType !== Node.TEXT_NODE ||
-      node.textContent.length === 0
-    ) {
-      return;
-    }
-
-    const length =
-      node.textContent.length;
-
-    const range =
-      document.createRange();
-
-    range.setStart(
-      node,
-      Math.max(0, length - 1)
-    );
-
-    range.setEnd(
-      node,
-      length
-    );
-
-    const rects =
-      range.getClientRects();
-
-    let rect =
-      rects.length > 0
-        ? rects[rects.length - 1]
-        : range.getBoundingClientRect();
-
-    if (
-      !rect ||
-      !Number.isFinite(rect.right) ||
-      !Number.isFinite(rect.top)
-    ) {
-      return;
-    }
-
-    const parent =
-      this.cursor.offsetParent ||
-      this.visual;
-
-    const parentRect =
-      parent.getBoundingClientRect();
-
-    const cursorStyle =
-      getComputedStyle(
-        this.cursor
-      );
-
-    let cursorHeight =
-      parseFloat(
-        cursorStyle.height
-      );
-
-    if (
-      !Number.isFinite(
-        cursorHeight
-      ) ||
-      cursorHeight <= 0
-    ) {
-      const textStyle =
-        getComputedStyle(
-          this.visual
-        );
-
-      const fontSize =
-        parseFloat(
-          textStyle.fontSize
-        ) || 20;
-
-      cursorHeight =
-        fontSize * 0.88;
-
-      this.cursor.style.height =
-        `${cursorHeight}px`;
-    }
-
-    const rectHeight =
-      rect.height > 0
-        ? rect.height
-        : cursorHeight;
-
-    const left =
-      rect.right -
-      parentRect.left;
-
-    const top =
-      rect.top -
-      parentRect.top +
-      (
-        rectHeight -
-        cursorHeight
-      ) / 2;
-
-    this.cursor.style.left =
-      `${Math.max(0, left)}px`;
-
-    this.cursor.style.top =
-      `${Math.max(0, top)}px`;
-  }
-
-  updateTypedText(value) {
-    this.text.textContent =
-      value;
-
-    this.positionCursor();
-  }
-
-  open(flower, triggerElement = null) {
-    if (this.status !== "closed") {
-      return false;
-    }
-
-    this.cycle += 1;
-
-    this.previousFocus =
-      triggerElement ||
-      document.activeElement;
-
-    this.stopAnimations();
-
-    this.text.textContent = "";
-
-    this.resetCursor();
-
-    this.skip.hidden = false;
-    this.skip.disabled = true;
-
-    this.paper.classList.remove(
-      "is-typing"
-    );
-
+  /** `flower` needs a definition with an id; `letter` comes from LetterBox. */
+  open(flower, letter, trigger = null) {
+    if (this.status !== "closed") return false;
+    this.turn += 1;
+    this.opened = performance.now();
+    this.flower = flower;
+    this.previousFocus = trigger || document.activeElement;
+    this.fill(letter);
+    this.dialog.dataset.flower = flower.definition.id;
     this.dialog.showModal();
-
-    this.paper.scrollTop = 0;
-
+    this.dialog.scrollTop = 0;
+    this.place();
+    this.closeButton.focus({ preventScroll: true });
+    document.body.classList.add("reading-letter");
     this.setState("opening");
-
-    this.closeButton.focus({
-      preventScroll: true,
-    });
-
-    document.body.classList.add(
-      "reading-letter"
-    );
-
-    if (!this.gsap) {
-      this.openNative(flower);
-      return true;
-    }
-
-    const duration =
-      this.reducedMotion
-        ? 0.14
-        : CONFIG.letter.openDuration;
-
-    this.openTimeline =
-      this.gsap.timeline({
-        onComplete: () => {
-          if (
-            this.status ===
-            "opening"
-          ) {
-            this.setState(
-              "open"
-            );
-          }
-        },
-      });
-
-    this.onFocus(
-      this.openTimeline,
-      flower
-    );
-
-    this.openTimeline.fromTo(
-      this.backdrop,
-      {
-        opacity: 0,
-      },
-      {
-        opacity: 1,
-        duration:
-          this.reducedMotion
-            ? 0.14
-            : 0.65,
-        ease: "sine.out",
-      },
-      0
-    );
-
-    this.openTimeline.fromTo(
-      this.paper,
-      {
-        autoAlpha: 0,
-        y:
-          this.reducedMotion
-            ? 0
-            : 66,
-        z:
-          this.reducedMotion
-            ? 0
-            : -80,
-        scale:
-          this.reducedMotion
-            ? 1
-            : 0.94,
-        rotationX:
-          this.reducedMotion
-            ? 0
-            : 7,
-        rotationZ:
-          this.reducedMotion
-            ? 0
-            : -1.2,
-      },
-      {
-        autoAlpha: 1,
-        y: 0,
-        z: 0,
-        scale: 1,
-        rotationX: 0,
-        rotationZ: 0,
-        duration,
-        ease: "power3.out",
-      },
-      0.08
-    );
-
-    this.openTimeline.call(
-      () => this.beginTyping(),
-      [],
-      duration +
-        0.08 +
-        (
-          this.reducedMotion
-            ? 0
-            : CONFIG.letter.typingDelay
-        )
-    );
-
+    this.view = this.gsap?.timeline() ?? null;
+    this.track = this.onFocus(this.view, flower, this.frame);
+    this.arrive(this.turn);
     return true;
   }
 
-  async openNative(flower) {
-    const cycle = this.cycle;
-
-    this.onFocus(
-      null,
-      flower
-    );
-
-    const duration =
-      this.reducedMotion
-        ? 140
-        : 1000;
-
-    this.paper.style.visibility =
-      "visible";
-
-    const backdropAnimation =
-      this.backdrop.animate(
-        [
-          {
-            opacity: 0,
-          },
-          {
-            opacity: 1,
-          },
-        ],
-        {
-          duration:
-            duration * 0.65,
-          fill: "forwards",
-        }
-      );
-
-    const paperAnimation =
-      this.paper.animate(
-        [
-          {
-            opacity: 0,
-            transform:
-              this.reducedMotion
-                ? "none"
-                : "perspective(1100px) translateY(66px) rotateX(7deg) rotateZ(-1.2deg) scale(.94)",
-          },
-          {
-            opacity: 1,
-            transform:
-              "perspective(1100px) translateY(0) rotateX(0) rotateZ(0) scale(1)",
-          },
-        ],
-        {
-          duration,
-          easing:
-            "cubic-bezier(.16,1,.3,1)",
-          fill: "forwards",
-        }
-      );
-
-    try {
-      await Promise.all([
-        paperAnimation.finished,
-        backdropAnimation.finished,
-      ]);
-
-      if (
-        cycle !== this.cycle ||
-        this.status !== "opening"
-      ) {
-        return;
-      }
-
-      this.setState("open");
-
-      this.nativeDelay =
-        setTimeout(
-          () => {
-            if (
-              cycle ===
-                this.cycle &&
-              this.status ===
-                "open"
-            ) {
-              this.beginTyping();
-            }
-          },
-          this.reducedMotion
-            ? 0
-            : CONFIG.letter
-                .typingDelay *
-              1000
-        );
-    } catch {
-      return;
-    }
-  }
-
-  getTypingDelay(character, index) {
-    const typing =
-      CONFIG.letter.typing;
-
-    const pattern = [
-      -0.8,
-      0.3,
-      0.9,
-      -0.4,
-      0.6,
-      -0.7,
-      0.2,
-      0.5,
-      -0.2,
-      0.7,
-    ];
-
-    const jitter =
-      pattern[
-        index %
-          pattern.length
-      ] *
-      typing.jitterMs;
-
-    let delay =
-      typing.baseMs +
-      jitter;
-
-    if (character === ",") {
-      delay +=
-        typing.commaPauseMs;
-    }
-
-    if (
-      character === "." ||
-      character === "!" ||
-      character === "?"
-    ) {
-      delay +=
-        typing.sentencePauseMs;
-    }
-
-    if (
-      character === "—" ||
-      character === "-"
-    ) {
-      delay +=
-        typing.dashPauseMs;
-    }
-
-    return Math.max(
-      20,
-      delay
-    );
-  }
-
-  getBackspaceDelay(index) {
-    const typing =
-      CONFIG.letter.typing;
-
-    const pattern = [
-      0.25,
-      1.1,
-      -0.15,
-      0.7,
-      1.35,
-      0.05,
-      0.9,
-      -0.1,
-    ];
-
-    const jitter =
-      pattern[
-        index %
-          pattern.length
-      ] *
-      typing.backspaceJitterMs;
-
-    return Math.max(
-      45,
-      typing.backspaceMs +
-        jitter
-    );
-  }
-
-  getCommonPrefixLength(
-    first,
-    second
-  ) {
-    const firstCharacters =
-      Array.from(first);
-
-    const secondCharacters =
-      Array.from(second);
-
-    const length =
-      Math.min(
-        firstCharacters.length,
-        secondCharacters.length
-      );
-
-    let index = 0;
-
-    while (
-      index < length &&
-      firstCharacters[index] ===
-        secondCharacters[index]
-    ) {
-      index += 1;
-    }
-
-    return index;
-  }
-
-  buildHumanTypingActions(message) {
-    const typing =
-      CONFIG.letter.typing;
-
-    const actions = [];
-
-    let messageIndex = 0;
-    let typingIndex = 0;
-
-    while (
-      messageIndex <
-      message.length
-    ) {
-      const typo =
-        typing.typos.find(
-          item =>
-            message.startsWith(
-              item.target,
-              messageIndex
-            )
-        );
-
-      if (typo) {
-        const wrongCharacters =
-          Array.from(
-            typo.typed
-          );
-
-        const correctCharacters =
-          Array.from(
-            typo.target
-          );
-
-        const commonPrefixLength =
-          this.getCommonPrefixLength(
-            typo.typed,
-            typo.target
-          );
-
-        for (
-          const character
-          of wrongCharacters
-        ) {
-          actions.push({
-            type: "type",
-            character,
-            delay:
-              this.getTypingDelay(
-                character,
-                typingIndex
-              ),
-          });
-
-          typingIndex += 1;
-        }
-
-        actions.push({
-          type: "pause",
-          delay:
-            typing.correctionPauseMs,
-        });
-
-        const deleteCount =
-          wrongCharacters.length -
-          commonPrefixLength;
-
-        for (
-          let index = 0;
-          index < deleteCount;
-          index += 1
-        ) {
-          actions.push({
-            type: "delete",
-            delay:
-              this.getBackspaceDelay(
-                index
-              ),
-          });
-
-          if (
-            index === 1 &&
-            deleteCount > 3
-          ) {
-            actions.push({
-              type: "pause",
-              delay: 240,
-            });
-          }
-        }
-
-        actions.push({
-          type: "pause",
-          delay:
-            typing.postCorrectionPauseMs,
-        });
-
-        const correction =
-          correctCharacters.slice(
-            commonPrefixLength
-          );
-
-        for (
-          const character
-          of correction
-        ) {
-          actions.push({
-            type: "type",
-            character,
-            delay:
-              this.getTypingDelay(
-                character,
-                typingIndex
-              ) * 1.12,
-          });
-
-          typingIndex += 1;
-        }
-
-        actions.push({
-          type: "pause",
-          delay: 180,
-        });
-
-        messageIndex +=
-          typo.target.length;
-
-        continue;
-      }
-
-      const character =
-        message[messageIndex];
-
-      actions.push({
-        type: "type",
-        character,
-        delay:
-          this.getTypingDelay(
-            character,
-            typingIndex
-          ),
+  /** Every word is its own piece, a hair above or below the line as in real handwriting. */
+  fill({ open, body, sign, again = false }) {
+    const random = seededRandom(open.length * 31 + body.length);
+    const parts = [["letter-open", open], ...body.map(text => ["", text]), ["letter-sign", sign]].filter(([, text]) => text);
+    this.words.replaceChildren(...parts.map(([className, text]) => {
+      const paragraph = element("p", className);
+      text.split(/\s+/).forEach((part, i) => {
+        const word = element("span", "word");
+        word.textContent = part;
+        word.style.setProperty("--lift", `${((random() - 0.5) * 2.4).toFixed(1)}px`);
+        paragraph.append(...(i ? [" "] : []), word);
       });
-
-      typingIndex += 1;
-      messageIndex += 1;
-    }
-
-    return actions;
+      return paragraph;
+    }));
+    this.dialog.querySelector("#letter-full").textContent = parts.map(([, text]) => text).join(" ");
+    // One that was read before is written already.
+    this.again = again;
+    this.sheet.classList.toggle("is-written", again);
+    this.action.textContent = again ? "Put it back" : "Show it all";
   }
 
-  beginTyping() {
-    if (
-      this.status !== "opening" &&
-      this.status !== "open"
-    ) {
-      return;
-    }
-
-    this.skip.disabled = false;
-
-    if (this.reducedMotion) {
-      this.finishTyping();
-      return;
-    }
-
-    this.cursor.style.opacity = "";
-
-    this.paper.classList.add(
-      "is-typing"
-    );
-
-    const actions =
-      this.buildHumanTypingActions(
-        CONTENT.message
-      );
-
-    const cycle =
-      this.cycle;
-
-    let output = "";
-    let actionIndex = 0;
-
-    const runNextAction = () => {
-      if (
-        cycle !== this.cycle ||
-        this.status === "closing" ||
-        this.status === "closed"
-      ) {
-        return;
-      }
-
-      const action =
-        actions[actionIndex];
-
-      if (!action) {
-        this.finishTyping();
-        return;
-      }
-
-      actionIndex += 1;
-
-      if (
-        action.type === "type"
-      ) {
-        output +=
-          action.character;
-
-        this.updateTypedText(
-          output
-        );
-      }
-
-      if (
-        action.type === "delete"
-      ) {
-        output =
-          Array.from(output)
-            .slice(0, -1)
-            .join("");
-
-        this.updateTypedText(
-          output
-        );
-      }
-
-      if (this.gsap) {
-        this.typingTween =
-          this.gsap.delayedCall(
-            action.delay / 1000,
-            runNextAction
-          );
-
-        return;
-      }
-
-      this.typingTimer =
-        setTimeout(
-          runNextAction,
-          action.delay
-        );
-    };
-
-    runNextAction();
-  }
-
-  finishTyping() {
-    if (
-      this.status === "closing" ||
-      this.status === "closed"
-    ) {
-      return;
-    }
-
-    this.typingTween?.kill();
-
-    this.typingTween = null;
-
-    clearTimeout(
-      this.typingTimer
-    );
-
-    this.typingTimer = null;
-
-    clearTimeout(
-      this.nativeDelay
-    );
-
-    this.nativeDelay = null;
-
-    this.text.textContent =
-      CONTENT.message;
-
-    this.positionCursor();
-
-    this.paper.classList.remove(
-      "is-typing"
-    );
-
-    if (this.gsap) {
-      this.gsap.to(
-        this.cursor,
-        {
-          opacity: 0,
-          duration: 0.35,
-          overwrite: true,
-        }
-      );
+  /** Paper below the flower on tall screens and beside it on wide ones; tells the camera what is left. */
+  place() {
+    const { stage, dialog } = this, wide = dialog.clientWidth, high = dialog.clientHeight;
+    // A long letter is written a little smaller, so that the flower keeps its place.
+    this.sheet.classList.remove("is-long");
+    this.sheet.classList.toggle("is-long", stage.offsetHeight > (wide / high < 0.85 ? 0.70 : 1) * high - 40);
+    const width = stage.offsetWidth, height = stage.offsetHeight;
+    this.shape = `${width} ${height}`;
+    let left, top, x, y, size;
+    if (wide / high < 0.85) {
+      left = (wide - width) / 2;
+      // Golden section, or less where the letter needs the room.
+      top = clamp(high - height - 22, high * 0.25, high * 0.382);
+      x = 0.5;
+      y = top * 0.545 / high;
+      size = Math.min(top * 0.86, wide * 0.70) / high;
     } else {
-      this.cursor.style.opacity =
-        "0";
+      left = clamp(wide * 0.691 - width / 2, 0, wide - width - 24);
+      top = Math.max(24, (high - height) / 2);
+      x = Math.min(0.309, left * 0.5 / wide);
+      y = 0.47;
+      size = Math.min(left * 0.80, high * 0.60) / high;
     }
-
-    if (
-      document.activeElement ===
-      this.skip
-    ) {
-      this.closeButton.focus({
-        preventScroll: true,
-      });
-    }
-
-    this.skip.hidden = true;
+    left = Math.round(left);
+    top = Math.round(top);
+    stage.style.left = `${left}px`;
+    stage.style.marginTop = `${top}px`;
+    dialog.dataset.layout = wide / high < 0.85 ? "tall" : "wide";
+    dialog.style.setProperty("--paper-top", `${top}px`);
+    dialog.style.setProperty("--paper-left", `${left}px`);
+    /** Where the middle of the flower goes, as shares of the screen, and how much of its height it fills. */
+    this.frame = { x, y, size };
+    const seed = this.dialog.dataset.flower.length * 97;
+    this.faces.forEach((face, i) => { face.style.clipPath = tornOutline(width, height, i ? { inset: 3.4, depth: 4.2, seed: seed + 5 } : { inset: 1.6, depth: 3, seed }); });
   }
 
-  close() {
-    if (
-      this.status === "closed" ||
-      this.status === "closing"
-    ) {
-      return;
-    }
-
-    const nativeState =
-      this.gsap
-        ? null
-        : {
-            paperOpacity:
-              getComputedStyle(
-                this.paper
-              ).opacity,
-
-            paperTransform:
-              getComputedStyle(
-                this.paper
-              ).transform,
-
-            backdropOpacity:
-              getComputedStyle(
-                this.backdrop
-              ).opacity,
-          };
-
-    this.cycle += 1;
-
-    this.stopAnimations();
-
-    this.setState("closing");
-
-    this.paper.classList.remove(
-      "is-typing"
-    );
-
-    this.cursor.style.opacity =
-      "0";
-
-    this.skip.disabled = true;
-
-    if (!this.gsap) {
-      this.closeNative(
-        nativeState
-      );
-
-      return;
-    }
-
-    const duration =
-      this.reducedMotion
-        ? 0.14
-        : CONFIG.letter.closeDuration;
-
-    this.closeTimeline =
-      this.gsap.timeline({
-        onComplete: () =>
-          this.completeClose(),
-      });
-
-    this.onBlur(
-      this.closeTimeline
-    );
-
-    this.closeTimeline.to(
-      this.paper,
-      {
-        autoAlpha: 0,
-        y:
-          this.reducedMotion
-            ? 0
-            : 42,
-        scale:
-          this.reducedMotion
-            ? 1
-            : 0.97,
-        rotationX:
-          this.reducedMotion
-            ? 0
-            : -3,
-        duration,
-        ease: "power2.inOut",
-      },
-      0
-    );
-
-    this.closeTimeline.to(
-      this.backdrop,
-      {
-        opacity: 0,
-        duration:
-          duration * 0.9,
-        ease: "sine.inOut",
-      },
-      duration * 0.15
-    );
+  /** The heart of the flower, measured from the top left corner of the paper: so long after the camera set off, or at rest. */
+  heart(milliseconds = Infinity) {
+    const box = this.stage.getBoundingClientRect(), { x, y } = this.track?.(milliseconds / 1000) ?? this.frame;
+    return { x: x * this.dialog.clientWidth - box.left, y: y * this.dialog.clientHeight - box.top };
   }
 
-  async closeNative(current) {
-    this.onBlur(null);
-
-    const duration =
-      this.reducedMotion
-        ? 140
-        : 650;
-
-    const paperAnimation =
-      this.paper.animate(
-        [
-          {
-            opacity:
-              current.paperOpacity,
-
-            transform:
-              current.paperTransform,
-          },
-          {
-            opacity: 0,
-
-            transform:
-              this.reducedMotion
-                ? "none"
-                : "translateY(36px) scale(.97)",
-          },
-        ],
-        {
-          duration,
-          easing:
-            "ease-in-out",
-          fill: "forwards",
-        }
-      );
-
-    this.backdrop.animate(
-      [
-        {
-          opacity:
-            current.backdropOpacity,
-        },
-        {
-          opacity: 0,
-        },
-      ],
-      {
-        duration,
-        fill: "forwards",
-      }
-    );
-
-    try {
-      await paperAnimation.finished;
-    } catch {
-      return;
-    }
-
-    if (
-      this.status === "closing"
-    ) {
-      this.completeClose();
-    }
+  /** Cuts a copy of the sheet into three panels that turn on their creases. */
+  fold() {
+    const height = this.sheet.offsetHeight, third = Math.round(height / 3);
+    const folds = element("div", "letter-folds");
+    folds.inert = true;
+    folds.setAttribute("aria-hidden", "true");
+    this.panels = [[0, third], [third, third], [third * 2, height - third * 2]].map(([top, tall]) => {
+      const panel = element("div", "fold"), copy = this.sheet.cloneNode(true), shade = element("div", "fold-shade");
+      copy.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
+      for (const part of [copy, shade]) Object.assign(part.style, { top: `${-top}px`, height: `${height}px` });
+      shade.style.clipPath = this.faces[0].style.clipPath;
+      Object.assign(panel.style, { top: `${top}px`, height: `${tall}px` });
+      panel.append(copy, shade);
+      return { panel, shade, words: copy.querySelector(".letter-words") };
+    });
+    folds.append(...this.panels.map(({ panel }) => panel));
+    this.note.append(folds);
+    this.folds = folds;
+    this.sheet.classList.add("is-away");
   }
 
-  completeClose() {
-    this.dialog.close();
+  unfold() {
+    this.sheet.classList.remove("is-away");
+    this.folds?.remove();
+    this.folds = null;
+  }
 
-    this.stopAnimations();
+  /**
+   * Out of the flower, down to its place, then open: first the lower flap, then the upper one.
+   * `heart` gives the place of the flower at a moment of these moves, because the camera is moving too.
+   */
+  play(wait, heart) {
+    this.fold();
+    const lower = wait + LOWER, upper = wait + UPPER, end = wait + UNFOLDED;
+    const move = (node, frames, delay, duration, easing = SOFT) => node.animate(frames, { delay, duration, endDelay: end - delay - duration, easing, fill: "both" });
+    const inside = (milliseconds, x, y, turned) => {
+      const spot = heart(milliseconds);
+      return `translate3d(${spot.x - this.stage.offsetWidth / 2 + x}px, ${spot.y - this.stage.offsetHeight / 2 + y}px, 0) ${turned}`;
+    };
+    const [top, middle, bottom] = this.panels, back = "translateZ(-30px)";
+    const turn = (flap, sign, delay) => [
+      // A flap swings a little too far and settles, as paper does.
+      move(flap.panel, [
+        { transform: `translateZ(${sign < 0 ? 3 : 1}px) rotateX(${sign * 178}deg)` },
+        { transform: `translateZ(0px) rotateX(${sign * -5}deg)`, offset: 0.8, easing: "ease-in-out" },
+        { transform: "translateZ(0px) rotateX(0deg)" },
+      ], delay, UNFOLD),
+      move(flap.shade, [{ opacity: 0.12 }, { opacity: 0.62, offset: 0.34 }, { opacity: 0.05, offset: 0.8 }, { opacity: 0 }], delay, UNFOLD),
+      // From behind, the ink only shines through. It changes while the flap is seen edge-on.
+      move(flap.words, [{ opacity: 0.1 }, { opacity: 0.1, offset: 0.385 }, { opacity: 1, offset: 0.385 }, { opacity: 1 }], delay, UNFOLD),
+    ];
+    return this.moves = [
+      move(this.note, [
+        { transform: inside(wait, 0, 0, "rotateX(58deg) rotateZ(-16deg) scale(.02)"), easing: "cubic-bezier(.2, .7, .4, 1)" },
+        { transform: inside(wait + FLIGHT * PEEK, 8, -14, "rotateX(40deg) rotateZ(-11deg) scale(.24)"), offset: PEEK, easing: "cubic-bezier(.5, 0, .2, 1)" },
+        { transform: "translate3d(0px, 0px, 0) rotateX(0deg) rotateZ(0deg) scale(1)" },
+      ], wait, FLIGHT, "linear"),
+      ...turn(bottom, 1, lower),
+      ...turn(top, -1, upper),
+      move(middle.shade, [{ opacity: 0.42 }, { opacity: 0 }], lower, STAGGER + UNFOLD),
+      move(this.shadow, [
+        { opacity: 0, transform: `${back} translateY(0) scaleY(.32)` },
+        { opacity: 1, transform: `${back} translateY(0) scaleY(.32)`, offset: 0.42 },
+        { opacity: 1, transform: `${back} translateY(16.67%) scaleY(.64)`, offset: 0.70 },
+        { opacity: 1, transform: `${back} translateY(0) scaleY(1)` },
+      ], wait + FLIGHT * 0.5, end - wait - FLIGHT * 0.5, "linear"),
+    ];
+  }
 
-    this.paper.removeAttribute(
-      "style"
-    );
+  async arrive(turn) {
+    const { calm } = this;
+    this.dimming = this.dusk.animate([{ opacity: 0 }, { opacity: 1 }], { duration: calm ? 160 : 1300, easing: "ease-in-out", fill: "both" });
+    if (calm) {
+      this.moves = [this.note.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, fill: "both" })];
+    } else {
+      this.play(LEAN, milliseconds => this.heart(milliseconds));
+      this.leadOut();
+    }
+    if (!await over(this.moves) || turn !== this.turn) return;
+    this.unfold();
+    this.still();
+    this.setState("open");
+    if (calm) this.written();
+    else if (this.again) {
+      this.written();
+      this.flyBack({ ...this.spots()[0], width: 0 }, turn);
+    } else this.write(turn);
+  }
 
-    this.backdrop.removeAttribute(
-      "style"
-    );
+  /** The light leaves the flower with the letter and waits where the first word will be. */
+  leadOut() {
+    const start = LEAN - 320, length = LEAN + UNFOLDED - start, [first] = this.spots();
+    const at = (time, scale, opacity = 1, aside = 0, below = 0) => {
+      const { x, y } = this.heart(time);
+      return { offset: (time - start) / length, opacity, transform: `translate(${x + aside}px, ${y + below}px) scale(${scale})`, easing: "ease-in-out" };
+    };
+    this.glow?.cancel();
+    this.glow = this.light.animate([
+      at(start, 0.2, 0), at((start + LEAN) / 2, 1.6), at(LEAN, 2.6), at(LEAN + FLIGHT * PEEK, 1.7, 1, 24, 22), at(LEAN + FLIGHT, 1.2, 1, 34, 70),
+      { opacity: 1, transform: `translate(${first.x}px, ${first.y}px)` },
+    ], { delay: start, duration: length, fill: "both" });
+    this.onLight(this.flower, start / 1000);
+  }
 
-    this.resetCursor();
-
-    document.body.classList.remove(
-      "reading-letter"
-    );
-
-    this.setState("closed");
-
-    this.previousFocus?.focus?.({
-      preventScroll: true,
+  /** Where each word stands on the paper, and on which line. */
+  spots() {
+    let line = -1, height = -Infinity, paragraph = -1, parent = null;
+    return [...this.words.querySelectorAll(".word")].map(word => {
+      const { offsetLeft: x, offsetTop: top, offsetWidth: width, offsetHeight: tall } = word;
+      if (word.parentNode !== parent) { parent = word.parentNode; paragraph += 1; }
+      if (Math.abs(top - height) > tall * 0.4) { line += 1; height = top; }
+      return { word, text: word.textContent, x, width, y: top + tall * 0.60, line, paragraph };
     });
   }
 
-  stopAnimations() {
-    this.openTimeline?.kill();
-    this.closeTimeline?.kill();
-    this.typingTween?.kill();
+  write(turn) {
+    const spots = this.spots(), { times, duration } = writingSchedule(spots, CONFIG.letter);
+    this.writing = this.following = true;
+    this.ink = spots.map(({ word }, i) => word.animate([{ clipPath: UNWRITTEN }, { clipPath: WRITTEN }], { delay: times[i].at * 1000, duration: times[i].lasts * 1000, fill: "both" }));
+    const path = [], random = seededRandom(spots.length);
+    const mark = (time, x, y) => path.push({ offset: Math.min(1, time / duration), opacity: 1, transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)` });
+    spots.forEach(({ x, y, width, text, line }, i) => {
+      const { at, lasts } = times[i], strokes = Math.max(1, Math.round(text.length / 2));
+      mark(at, x, y);
+      // Up and down with the pen.
+      for (let k = 1; k <= strokes; k += 1) mark(at + lasts * k / strokes, x + width * k / strokes, y + (k === strokes ? 0 : (random() - 0.5) * 11));
+      if (i && line !== spots[i - 1].line) over([this.ink[i - 1]]).then(done => { if (done) this.follow(y); });
+    });
+    this.glow?.cancel();
+    this.glow = this.light.animate(path, { duration: duration * 1000, fill: "both" });
+    over(this.ink).then(done => {
+      if (!done || turn !== this.turn) return;
+      this.written();
+      this.flyBack(spots.at(-1), turn);
+    });
+  }
 
-    this.openTimeline = null;
-    this.closeTimeline = null;
-    this.typingTween = null;
+  /** Keeps the line that is being written in view, on a screen too low for the whole letter. */
+  follow(y) {
+    const { dialog, stage } = this, line = stage.offsetTop + y;
+    if (this.following && line - dialog.scrollTop > dialog.clientHeight * 0.88) dialog.scrollTo({ top: line - dialog.clientHeight * 0.6, behavior: "smooth" });
+  }
 
-    clearTimeout(
-      this.nativeDelay
-    );
+  /** Its work done, the light goes back into the flower. */
+  flyBack({ x, y, width }, turn) {
+    const end = x + width, home = this.heart();
+    const at = (offset, left, top, scale, opacity = 1) => ({ offset, opacity, transform: `translate(${left}px, ${top}px) scale(${scale})`, easing: "ease-in-out" });
+    this.glow?.cancel();
+    this.glow = this.light.animate([
+      at(0, end, y, 1), at(0.2, end + 5, y - 3, 1.25), at(0.55, end + (home.x - end) * 0.35 + 22, y + (home.y - y) * 0.42, 1), at(0.9, home.x, home.y, 1.5), at(1, home.x, home.y, 0.2, 0),
+    ], { duration: 1150, fill: "both" });
+    over([this.glow]).then(done => { if (done && turn === this.turn) this.onLight(this.flower, 0); });
+  }
 
-    clearTimeout(
-      this.typingTimer
-    );
+  /** The rest of the letter in one quick sweep. */
+  hurry() {
+    this.following = false;
+    for (const animation of [...this.ink, this.glow]) animation?.updatePlaybackRate(HURRY);
+  }
 
-    this.nativeDelay = null;
-    this.typingTimer = null;
+  written() {
+    this.writing = false;
+    this.sheet.classList.add("is-written");
+    this.ink.forEach(animation => animation.cancel());
+    this.ink = [];
+    this.action.textContent = "Put it back";
+    // The second tap of a double tap should not put the letter away.
+    this.justWritten = true;
+    setTimeout(() => { this.justWritten = false; }, 450);
+  }
 
-    if (
-      this.cursorFrame !== null
-    ) {
-      cancelAnimationFrame(
-        this.cursorFrame
-      );
-
-      this.cursorFrame = null;
+  /** `dropped`: the dialog is gone already, only the garden has to come back. */
+  async close(dropped = false) {
+    if (this.status === "closed" || this.status === "closing") return;
+    const turn = this.turn += 1, { calm } = this, half = this.status === "opening";
+    this.view?.kill();
+    this.setState("closing");
+    this.view = this.gsap?.timeline() ?? null;
+    this.track = this.onBlur(this.view, this.flower, dropped || calm ? 0 : 0.42);
+    if (!dropped) {
+      await this.goHome(half);
+      if (turn !== this.turn) return;
     }
+    this.tidy();
+    if (this.view) await this.view.then();
+    if (turn !== this.turn) return;
+    this.setState("closed");
+    this.previousFocus?.focus?.({ preventScroll: true });
+  }
 
-    this.paper
-      .getAnimations()
-      .forEach(
-        animation =>
-          animation.cancel()
-      );
+  async goHome(half) {
+    const { calm } = this;
+    this.glow?.cancel();
+    this.glow = null;
+    if (this.writing) {
+      // Folded away unfinished: keep what stands there.
+      this.ink.forEach(animation => animation.effect.target.classList.toggle("is-there", animation.playState === "finished"));
+      this.ink.forEach(animation => animation.cancel());
+      this.writing = false;
+    }
+    const shown = getComputedStyle(this.dusk).opacity;
+    this.dimming?.cancel();
+    this.dimming = this.dusk.animate([{ opacity: shown }, { opacity: 0 }], { delay: calm ? 0 : 260, duration: calm ? 140 : 620, easing: "ease-in-out", fill: "both" });
+    if (calm) {
+      this.moves.forEach(animation => animation.cancel());
+      this.moves = [this.note.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: "both" })];
+      await over(this.moves);
+      return;
+    }
+    let left; // what is left of the way, in milliseconds
+    if (half) left = Math.max(0, (this.moves[0].currentTime ?? 0) - LEAN);
+    else {
+      left = UNFOLDED;
+      this.play(0, milliseconds => this.heart((UNFOLDED - milliseconds) / HOMEWARD));
+      for (const animation of this.moves) animation.currentTime = left;
+    }
+    for (const animation of this.moves) animation.playbackRate = -HOMEWARD;
+    this.onLight(this.flower, left / HOMEWARD / 1000 - 0.2);
+    await Promise.race([over(this.moves), new Promise(resolve => { setTimeout(resolve, left / HOMEWARD + 40); })]);
+  }
 
-    this.backdrop
-      .getAnimations()
-      .forEach(
-        animation =>
-          animation.cancel()
-      );
+  /** Drops the finished animations: without them the paper lies still and its text is drawn sharp. */
+  still() {
+    this.moves.forEach(animation => animation.cancel());
+    this.moves = [];
+  }
+
+  tidy() {
+    if (this.dialog.open) this.dialog.close();
+    this.still();
+    this.unfold();
+    for (const animation of [...this.ink, this.glow, this.dimming]) animation?.cancel();
+    this.ink = [];
+    this.glow = this.dimming = null;
+    this.writing = false;
+    document.body.classList.remove("reading-letter");
+  }
+
+  resized() {
+    if (!this.dialog.open || this.status === "closing") return;
+    const { shape } = this;
+    this.place();
+    this.track = this.onPlace(this.frame);
+    if (shape === this.shape) return;
+    // The lines break elsewhere now: no use in finishing the fold or the line that was being written.
+    this.glow?.cancel();
+    if (this.status === "opening") this.moves.forEach(animation => animation.finish());
+    else if (this.writing) this.written();
   }
 
   dispose() {
     this.events.abort();
-
-    this.cycle += 1;
-
-    this.stopAnimations();
-
-    this.resizeObserver?.disconnect();
-
-    this.resizeObserver = null;
-
-    if (this.dialog.open) {
-      this.dialog.close();
-    }
-
-    document.body.classList.remove(
-      "reading-letter"
-    );
-
-    this.paper.removeAttribute(
-      "style"
-    );
-
-    this.backdrop.removeAttribute(
-      "style"
-    );
-
-    this.resetCursor();
+    this.turn += 1;
+    this.view?.kill();
+    this.tidy();
   }
 }

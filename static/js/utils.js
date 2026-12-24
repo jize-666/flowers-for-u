@@ -19,29 +19,20 @@ export function windOffset(time, phase, amplitude, height, growth = 1) {
   return { x: a * amplitude * height * growth * growth, z: b * amplitude * height * 0.4 * growth * growth };
 }
 
-export function buildTypingSchedule(message, secondsPerCharacter = 0.029) {
-  const segments = typeof Intl.Segmenter === "function"
-    ? Array.from(new Intl.Segmenter("en", { granularity: "grapheme" }).segment(message), part => part.segment)
-    : Array.from(message);
-  let elapsed = 0;
-  const times = segments.map(char => {
-    elapsed += secondsPerCharacter;
-    const visibleAt = elapsed;
-    elapsed += /[,;:]/u.test(char) ? 0.10 : /[.!?\u2014]/u.test(char) ? 0.22 : 0;
-    return visibleAt;
+/** When each word of a letter starts to appear and how long that takes, in seconds. */
+export function writingSchedule(words, { characterSeconds, rest }) {
+  let now = 0;
+  const times = words.map((word, i) => {
+    const before = words[i - 1];
+    if (before) {
+      now += word.paragraph !== before.paragraph ? rest.paragraph : word.line !== before.line ? rest.line : rest.word;
+      now += /[.!?]$/u.test(before.text) ? rest.sentence : /[,;:]$/u.test(before.text) ? rest.comma : 0;
+    }
+    const at = now, lasts = Math.max(0.07, Array.from(word.text).length * characterSeconds);
+    now += lasts;
+    return { at, lasts };
   });
-  return { segments, times, duration: elapsed };
-}
-
-export function visibleCharacterCount(times, elapsed) {
-  let low = 0;
-  let high = times.length;
-  while (low < high) {
-    const middle = (low + high) >>> 1;
-    if (times[middle] <= elapsed) low = middle + 1;
-    else high = middle;
-  }
-  return low;
+  return { times, duration: now };
 }
 
 export function isIntentionalClick(start, end, threshold = 7) {

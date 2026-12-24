@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { isIntentionalClick } from "./utils.js";
 
+/** Finds the flower under a finger or the mouse. One for each garden; `garden` needs flowers, pickTargets and hover(). */
 export class FlowerInteraction {
   constructor({ canvas, camera, garden, canInteract, onChoose, gsap }) {
     Object.assign(this, { canvas, camera, garden, canInteract, onChoose, gsap });
@@ -34,6 +35,7 @@ export class FlowerInteraction {
     }, options);
     this.buttons = new Map();
     const container = document.querySelector("#flower-accessibility");
+    this.glow = document.querySelector("#cursor-glow");
     garden.flowers.filter(flower => flower.definition.trigger).forEach(flower => {
       const button = document.createElement("button");
       button.type = "button";
@@ -88,14 +90,13 @@ export class FlowerInteraction {
     this.hovered = target;
     this.garden.hover(target, this.gsap);
     this.canvas.style.cursor = target ? "pointer" : "grab";
-    document.querySelector("#cursor-glow").classList.toggle("is-visible", Boolean(target));
+    this.glow.classList.toggle("is-visible", Boolean(target));
   }
 
   update() {
     const available = this.canInteract();
     if (matchMedia("(pointer: fine)").matches) this.setHover(available ? this.pick(this.mouse.x, this.mouse.y) : null);
-    const glow = document.querySelector("#cursor-glow");
-    glow.style.transform = `translate(${this.mouse.x}px, ${this.mouse.y}px)`;
+    this.glow.style.transform = `translate(${this.mouse.x}px, ${this.mouse.y}px)`;
     for (const flower of this.garden.flowers) {
       const button = this.buttons.get(flower.definition.id);
       if (!button) continue;

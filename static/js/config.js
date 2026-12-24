@@ -2,12 +2,70 @@ export const CONTENT = Object.freeze({
   title: "Flowers for you.",
   heading: "A quiet little place,",
   headingAccent: "made for you.",
-  hint: "Touch the ones that glow.",
   subtitle: "For the days you need somewhere soft to land.",
-  letterTitle: "Between the petals",
-  message: "I don’t know if words can always explain everything. So I made this little place instead — a place you can return to whenever you want, and remember that there was once someone who thought of you in this much detail.",
-  signature: "Always yours.",
+  hints: {
+    start: "Touch the ones that glow.",
+    // After the first and the second letter.
+    more: ["Two more are still glowing.", "One more is still glowing."],
+    next: "There’s another garden, to the right.",
+    arrive: "One blue, among the red.",
+    blue: "Touch the blue one.",
+    back: "Some are still glowing in the first garden.",
+    centre: "One last letter, in the middle.",
+  },
 });
+
+/**
+ * The letters. The first three lie in the glowing flowers and are handed out in this
+ * order, whichever flower is touched first, so the words always follow on. The last
+ * one waits in the blue flower of the second garden.
+ *
+ * open: the first line, a little larger. body: the paragraphs. sign: the last line.
+ * next: points to the last letter, and is left out once that one has been read.
+ * alone: used instead where the second garden cannot be reached (see fallback.js).
+ */
+export const LETTERS = Object.freeze([
+  {
+    open: "Hi. You found one.",
+    body: [
+      "I’m not great at saying things. They sound fine in my head, then come out wrong. So I made you a place instead, and left the words in the flowers.",
+      "Come back here whenever you want. And no rush, there are two more.",
+    ],
+  },
+  {
+    open: "That’s two.",
+    body: [
+      "I made most of this at night. I kept changing small things, a petal here, a star there, stuff nobody else would notice.",
+      "You might not notice either, and that’s okay. I just liked having a reason to think about you in this much detail.",
+      "One left in this garden.",
+    ],
+  },
+  {
+    open: "And that’s three.",
+    body: [
+      "Some days are just heavy. When you get one of those, come here for a bit. You don’t have to explain anything. And if you ever want to talk, you know where to find me.",
+    ],
+    next: "This isn’t all of it, though. There’s another garden to the right, and one last letter in the only blue flower.",
+    alone: { next: "This isn’t all of it, though. There’s one last letter, in the big flower in the middle." },
+  },
+  {
+    open: "You found the blue one.",
+    body: [
+      "So much red here, and I bet you still saw this one first. That’s how it is with you. A room can be full, and I still find you first.",
+      "I don’t know why one person can feel that different. I stopped trying to figure it out and made you a garden.",
+      "That’s the thing I could never say right. You don’t have to say anything back, Apryle. I just wanted you to know.",
+    ],
+    sign: "Always yours.",
+    alone: {
+      open: "This is the last one.",
+      body: [
+        "A room can be full of people, and I still find you first.",
+        "I don’t know why one person can feel that different. I stopped trying to figure it out and made you a garden.",
+        "That’s the thing I could never say right. You don’t have to say anything back, Apryle. I just wanted you to know.",
+      ],
+    },
+  },
+]);
 
 export const CONFIG = Object.freeze({
   background: "#070e11",
@@ -39,35 +97,10 @@ export const CONFIG = Object.freeze({
     bloomDuration: 3.60,
   },
 
+  // How the words appear, in seconds: one character, and the short rests in between.
   letter: {
-    openDuration: 1.15,
-    closeDuration: 0.72,
-    typingDelay: 0.35,
-
-    typing: {
-      baseMs: 48,
-      jitterMs: 12,
-
-      commaPauseMs: 150,
-      sentencePauseMs: 320,
-      dashPauseMs: 200,
-
-      correctionPauseMs: 780,
-      backspaceMs: 95,
-      backspaceJitterMs: 28,
-      postCorrectionPauseMs: 480,
-
-      typos: [
-        {
-          target: "explain",
-          typed: "exlpain",
-        },
-        {
-          target: "whenever",
-          typed: "whenevr",
-        },
-      ],
-    },
+    characterSeconds: 0.027,
+    rest: { word: 0.03, comma: 0.13, sentence: 0.30, line: 0.09, paragraph: 0.38 },
   },
 
   camera: {
@@ -91,7 +124,6 @@ export const CONFIG = Object.freeze({
     travel: 2.6,
     background: "#06050f",
     horizon: "#181530",
-    hint: "One blue, among the red.",
     // Lower and wider than in the first garden, looking up the hill to the tree.
     camera: { fov: 42, y: 4.0, targetY: 4.72 },
     haze: 0.0115,

@@ -21,6 +21,11 @@
 - Sulur dan bunga taman kedua mengayun mengikuti angin yang lewat.
 - Mengulang taman pertama juga mengulang taman kedua, lengkap dengan kupu-kupu dan kalimatnya.
 - Teks "A little world, made with care" dan "Stay a while." dihapus.
+- Empat surat menggantikan satu surat yang sama di semua bunga. Tiga yang pertama dibagikan berurutan di taman pertama; yang terakhir ada di bunga biru di taman kedua. Isinya di LETTERS (`static/js/config.js`), urutannya di `static/js/letterbox.js`.
+- Surat kini berupa kertas terlipat yang keluar dari bunga, membuka, lalu ditulis oleh setitik cahaya. Kamera mendekat ke bunganya, dan setiap bunga punya warna kertas sendiri (`static/js/letter.js`, serat kertas dari `tools/build_paper.py`).
+- Kalimat kecil di bawah layar mengikuti apa yang belum ditemukan, dan setelah surat ketiga menjadi jalan ke taman kedua, diantar seekor kupu-kupu (`static/js/guide.js`).
+- Bunga yang suratnya sudah dibaca berhenti berpendar. Surat yang dibuka lagi langsung tampil utuh.
+- Perbaikan: taman kedua tidak lagi sempat tampak sekejap di belakang bunga saat halaman dimuat.
 - Taman kedua baru dimuat setelah taman pertama selesai mekar, dan hanya taman yang terlihat yang digambar. Jumlah lili, sulur dan rumput diatur di QUALITY.
 - Perbaikan: helai rumput yang tampak dari samping tidak lagi memunculkan kotak putih menyala.
 - Gambar mode ringan diambil dari taman 3D baru. `tools/render_previews.py` masih menggambar taman versi lama.

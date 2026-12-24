@@ -95,6 +95,10 @@ const surfacePrelude = /* glsl */ `
   }
 `;
 
+export function flare({ spark }, gsap, delay = 0) {
+  gsap.timeline({ delay: Math.max(0, delay) }).to(spark, { value: 1, duration: 0.42, ease: "sine.out", overwrite: true }).to(spark, { value: 0, duration: 1.5, ease: "sine.inOut" });
+}
+
 /** Draco decoder that ships with this Three.js version, so the two always match. */
 export function createDecoder() {
   const decoder = new DRACOLoader().setDecoderPath(import.meta.resolve("three/addons/libs/draco/gltf/"));
@@ -335,7 +339,10 @@ export class FlowerGarden {
     proxy.scale.setScalar({ tulip: 0.43, peony: 0.92 }[definition.model] ?? 0.73);
     root.add(proxy);
     this.scene.add(root);
-    const flower = { definition, root, mesh, proxy, uniforms, phase, amplitude, height: template.height, visible, index };
+    const flower = {
+      definition, root, mesh, proxy, uniforms, phase, amplitude, height: template.height, visible, index,
+      radius: proxy.scale.x * definition.scale, read: false, spark: { value: 0 },
+    };
     proxy.userData.flower = flower;
     this.flowers.push(flower);
     this.pickTargets.push(proxy);
@@ -371,14 +378,17 @@ export class FlowerGarden {
     });
   }
 
+  /** The flower lights up for a moment, when its letter leaves and when it comes home. */
+  answer(flower, gsap, delay = 0) { flare(flower, gsap, delay); }
+
   update(time) {
     this.time.value = time * CONFIG.wind.speed / 0.68;
     for (const flower of this.flowers) {
       const { uniforms, height } = flower;
       const amplitude = this.reducedMotion ? 0 : flower.amplitude * this.wind.multiplier;
       uniforms.uWind.value = amplitude;
-      // Letter flowers breathe light, so they can be found without instructions.
-      if (flower.definition.trigger) uniforms.uCall.value = uniforms.uBloom.value * (0.07 + 0.07 * Math.sin(time * 1.5 + flower.index * 1.7));
+      // Letter flowers breathe light, so they can be found without instructions; once read they only glimmer.
+      if (flower.definition.trigger) uniforms.uCall.value = uniforms.uBloom.value * ((flower.read ? 0.02 : 0.08 + 0.08 * Math.sin(time * 1.5 + flower.index * 1.7)) + flower.spark.value * 0.42);
       const growth = uniforms.uStem.value;
       const offset = windOffset(this.time.value, flower.phase, amplitude, height, growth);
       flower.proxy.position.set(offset.x, height * growth, offset.z);

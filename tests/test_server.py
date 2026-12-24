@@ -16,7 +16,8 @@ class ServerTests(unittest.TestCase):
         self.client = app.test_client()
 
     def test_home_and_health(self):
-        response = self.client.get('/')
+        self.assertIn('/opening', self.client.get('/').headers['Location'])
+        response = self.client.get('/?garden=1')
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'id="letter-dialog"', response.data)
         self.assertEqual(self.client.get('/health').json['status'], 'ok')

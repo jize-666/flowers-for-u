@@ -4,50 +4,66 @@ Mulai dari `static/js/config.js`. Ubah satu kelompok pengaturan setiap kali,
 refresh browser, lalu cek console sebelum melanjutkan. Gunakan hard refresh
 setelah mengganti GLB. Simpan salinan project sebelum menjalankan generator aset.
 
-## Judul halaman
+## Judul dan petunjuk
 
-Ubah `CONTENT.heading`, `headingAccent`, `subtitle`, dan `hint`. Kalimat kupu-kupu raksasa ada di `CONFIG.grove.message`.
-Semua teks itu dipasang oleh `content.js` pada mode 3D maupun mode ringan.
+Ubah `CONTENT.heading`, `headingAccent`, `subtitle`, dan `hints` (kalimat kecil di
+bawah layar; kapan masing-masing muncul diatur di `guide.js`). Kalimat kupu-kupu
+raksasa ada di `CONFIG.grove.message`. Teks itu dipakai pada mode 3D maupun mode
+ringan.
 
-## Pesan dan tampilan surat
+## Isi surat
 
-Ubah `CONTENT.message`, `letterTitle`, dan `signature`. Nilai ditampilkan melalui
-`textContent`, bukan `innerHTML`, sehingga tag HTML akan tampil sebagai teks,
-bukan dijalankan. Gunakan backticks dan `\n\n` untuk membuat beberapa paragraf.
-
-Contoh:
-
-```js
-message: `I made a little place for you.\n\nYou can always come back here.`,
-signature: "With love, your name.",
-```
-
-Ukuran kertas dan typeface ada di `.letter-paper`, `.letter-copy`, dan
-`.letter-heading h2` di CSS. Layout mempunyai salinan teks tak terlihat agar
-ukuran kertas tidak meloncat selama typing. Salinan ini bukan duplikasi untuk
-screen reader; pesan lengkap aksesibel disediakan terpisah.
-
-Jangan memanggil `letter.open()` dari intro, timer, atau event loading. Satu-satunya
-jalur pembuka normal adalah interaksi bunga terpilih di `interaction.js`.
-
-## Reveal dan kecepatan mengetik
+Semua surat ada di `LETTERS`, berurutan. Tiga yang pertama untuk bunga yang
+menyala di taman pertama, yang terakhir untuk bunga biru.
 
 ```js
-letter: {
-  openDuration: 1.15,
-  closeDuration: 0.72,
-  typingDelay: 0.28,
-  characterSeconds: 0.029,
+{
+  open: "That’s two.",            // baris pertama, sedikit lebih besar
+  body: [                         // satu teks untuk setiap paragraf
+    "I made most of this at night.",
+    "One left in this garden.",
+  ],
+  sign: "Always yours.",          // baris penutup, boleh dikosongkan
 },
 ```
 
-Nilai durasi memakai detik. `characterSeconds` yang lebih besar membuat typing
-lebih pelan. Ada jeda kecil sesudah tanda baca. `Read at once` langsung
-menampilkan pesan lengkap. Reduced motion juga langsung menampilkan teks.
+- `next` (surat ketiga) menunjuk ke surat terakhir, dan hilang sendiri kalau surat
+  terakhir sudah dibaca.
+- `alone` berisi kata pengganti untuk mode ringan, yang tidak punya taman kedua.
+- Jumlah surat harus satu lebih banyak dari jumlah bunga `trigger: true`.
+- Kertas menyesuaikan panjang tulisan. Di HP, usahakan paling banyak sekitar 85
+  kata per surat supaya bunganya tetap terlihat; lebih dari itu surat bisa digulir.
 
-`letter.js` memiliki satu pemilik state/timeline. Saat ditutup, typing dan entrance
-yang masih berjalan dihentikan agar tidak terjadi animasi ganda. Jangan membuat
-timeline tambahan yang menulis properti kertas yang sama di file lain.
+Teks dipasang sebagai teks biasa, jadi tag HTML akan tampil apa adanya.
+
+## Warna kertas dan ukuran tulisan
+
+Warna tiap kertas ada di `.letter-dialog[data-flower="..."]` di CSS: `--sheet`
+(kertas), `--torn` (tepi sobekan), `--ink` (tinta), `--lit` (cahaya dari bunga).
+Ukuran tulisan di `.letter-words`, `.letter-open`, dan `.letter-sign`. Serat kertas
+dibuat `tools/build_paper.py`.
+
+## Animasi surat
+
+Urutannya ada di baris-baris awal `letter.js`, dalam milidetik: `LEAN` (kamera
+mendekat dulu), `FLIGHT` (kertas keluar dari bunga), `UNFOLD` dan `STAGGER`
+(lipatan membuka), `HOMEWARD` (berapa kali lebih cepat saat pulang).
+
+Kecepatan menulis ada di `CONFIG.letter`, dalam detik:
+
+```js
+letter: {
+  characterSeconds: 0.027,
+  rest: { word: 0.03, comma: 0.13, sentence: 0.30, line: 0.09, paragraph: 0.38 },
+},
+```
+
+`characterSeconds` yang lebih besar membuat tulisan lebih pelan; `rest` adalah jeda
+di antaranya. Dengan reduced motion, atau saat gerakan taman dijeda, surat langsung
+tampil utuh.
+
+Jangan memanggil `letter.open()` dari intro, timer, atau event loading. Satu-satunya
+jalur pembuka normal adalah interaksi bunga terpilih di `interaction.js`.
 
 ## Menentukan bunga rahasia
 
@@ -77,8 +93,8 @@ kualitas, termasuk setelah array diurutkan ulang. Bila jumlah trigger melebihi
 budget kualitas, semua trigger tetap terlihat; jangan membuat semuanya interaktif
 karena itu bertentangan dengan konsep surat tersembunyi.
 
-Untuk menambah/mengurangi jumlah trigger, perbarui juga tes yang mengunci tiga
-ID awal. Mode ringan memakai artwork dan posisi hotspot yang sudah dirender;
+Untuk menambah/mengurangi jumlah trigger, sesuaikan jumlah surat di `LETTERS` dan
+tes yang mengunci tiga ID awal. Mode ringan memakai artwork dan posisi hotspot yang sudah dirender;
 setelah memindahkan bunga, jalankan `tools/render_previews.py` agar keduanya
 kembali cocok. Perubahan warna/background fallback juga memerlukan render ulang.
 
@@ -136,7 +152,7 @@ Fokus surat menurunkan volume hanya ketika audio sudah diaktifkan.
 
 - Root GLB `Flower`, `height`, metadata `part`/`pivot`, dan morph `Closed`.
 - Urutan morph target pertama sebagai bentuk tertutup.
-- CSS selector `#letter-dialog`, `.letter-paper`, dan ID kontrol yang dipakai JS.
+- CSS selector `#letter-dialog`, `.letter-*`, `.sheet-*`, dan ID kontrol yang dipakai JS.
 - Library Three.js dan addon dengan versi yang sama.
 - State letter serta penanganan cancel/close yang mencegah tween bertumpuk.
 

@@ -1,4 +1,25 @@
-# QA - Flowers For You v1.1
+# QA - Flowers For You
+
+## Surat baru dan petunjuknya, 24 Desember 2026
+
+| Pemeriksaan | Hasil |
+| --- | --- |
+| Unit test JavaScript | 22 lulus, 0 gagal |
+| Python unit test | 10 lulus, 0 gagal |
+| `tests/browser_lightweight.py` | 10 skenario lulus, 0 page error |
+| `tests/browser_http.py` | 3 pemeriksaan lulus, 0 page error |
+| `tests/browser_full.py`: dua taman, empat surat | Lulus dalam waktu nyata, tetapi tanpa menggambar 3D-nya karena tidak ada GPU |
+| Gambar 3D surat dan bunga | Dilihat satu per satu dengan renderer perangkat lunak, layar 320 x 568 sampai 1440 x 900, tegak dan rebah |
+| Kelancaran di HP sungguhan, Safari | Belum diuji |
+
+Yang diperiksa: urutan surat dari bunga mana pun; surat yang dibuka lagi; menutup
+di tengah animasi, dengan Escape, dan dengan mengetuk di luar kertas; ketuk ganda;
+layar diputar saat surat terbuka; surat yang lebih tinggi dari layar; keyboard;
+reduced motion dan jeda gerakan; petunjuk dan jalan ke taman kedua; mengulang taman.
+
+Bagian di bawah ini adalah catatan versi 1.1.
+
+# v1.1
 
 Tanggal pemeriksaan: 3 Oktober 2026.
 
@@ -58,9 +79,10 @@ python tests/browser_full.py --url http://127.0.0.1:5000
 ```
 
 Tes penuh menolak fallback. Ia memeriksa intro GSAP selesai, renderer Three.js
-aktif, surat/audio tidak otomatis terbuka, raycast tiga bunga, typing, skip dan
-close. Hasil sukses ditulis ke `docs/full-test-results.json`; file sukses itu
-belum ada dalam ZIP ini. Gunakan `--headed` untuk melihat browser tes.
+aktif, surat/audio tidak otomatis terbuka, raycast tiga bunga, tulisan yang muncul
+bertahap, Show it all, close, lalu jalan ke taman kedua dan surat di bunga biru.
+Hasil sukses ditulis ke `docs/full-test-results.json`; file sukses itu belum ada
+dalam ZIP ini. Gunakan `--headed` untuk melihat browser tes.
 
 Untuk tes tanpa renderer: `python tests/browser_lightweight.py`.
 Untuk menguji bootstrap/HTTP/fallback: `python tests/browser_http.py`.

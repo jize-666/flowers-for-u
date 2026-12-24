@@ -72,6 +72,7 @@
     id="garden-hint"
   >
     <span>Touch the ones that glow.</span>
+    <button type="button" hidden></button>
   </div>
 
   <nav aria-label="Move between the gardens">
@@ -272,99 +273,38 @@
     id="letter-dialog"
     class="letter-dialog"
     aria-labelledby="letter-title"
-    aria-describedby="letter-full-message"
+    aria-describedby="letter-full"
   >
-    <div
-      class="letter-backdrop"
-      aria-hidden="true"
-    ></div>
+    <div class="letter-dusk" aria-hidden="true"></div>
 
-    <article class="letter-paper">
-      <div
-        class="paper-inner-border"
-        aria-hidden="true"
-      ></div>
+    <div class="letter-stage">
+      <div class="letter-note">
+        <div class="letter-shadow" aria-hidden="true"></div>
 
-      <button
-        class="letter-close"
-        id="close-letter"
-        type="button"
-        aria-label="Close the letter"
-        autofocus
-      >
-        <svg aria-hidden="true">
-          <use href="/static/icons/sprite.svg#close"></use>
-        </svg>
-      </button>
+        <article class="letter-sheet">
+          <div class="sheet-edge" aria-hidden="true"></div>
+          <div class="sheet-face" aria-hidden="true"></div>
 
-      <div class="letter-heading">
-        <svg
-          class="letter-flower"
-          aria-hidden="true"
-        >
-          <use href="/static/icons/sprite.svg#stem-flower"></use>
-        </svg>
+          <button
+            class="letter-close"
+            id="close-letter"
+            type="button"
+            aria-label="Put the letter back"
+            autofocus
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.4 6.3c4.3 3.2 8.7 7.4 13.4 12M18.3 5.2c-4 3.9-8.4 8.6-12.6 13.7"></path></svg>
+          </button>
 
-        <p class="letter-eyebrow">
-          YOU FOUND A LITTLE PIECE OF MY HEART
-        </p>
+          <h2 id="letter-title" class="sr-only">A letter from the flower</h2>
+          <p id="letter-full" class="sr-only"></p>
+          <div class="letter-words" aria-hidden="true"></div>
 
-        <h2 id="letter-title">
-          Between the petals
-        </h2>
-
-        <div
-          class="letter-heading-line"
-          aria-hidden="true"
-        ></div>
+          <button class="letter-action" id="letter-action" type="button">Show it all</button>
+        </article>
       </div>
 
-      <div class="letter-copy">
-        <p
-          class="letter-layout"
-          aria-hidden="true"
-        ></p>
-
-        <p
-          class="letter-visual"
-          aria-hidden="true"
-        ><span id="typed-message"></span><span class="typing-cursor" aria-hidden="true"></span></p>
-
-        <p
-          id="letter-full-message"
-          class="sr-only"
-        ></p>
-      </div>
-
-      <p class="letter-signature">
-        Always yours.
-      </p>
-
-      <div class="letter-bottom">
-        <span class="letter-location">
-          FOUND AMONG THE FLOWERS
-        </span>
-
-        <span
-          class="paper-seal"
-          aria-hidden="true"
-        >
-          <svg>
-            <use href="/static/icons/sprite.svg#flower"></use>
-          </svg>
-        </span>
-      </div>
-
-      <button
-        class="skip-typing"
-        id="skip-typing"
-        type="button"
-        disabled
-      >
-        Read at once
-        <span aria-hidden="true">↗</span>
-      </button>
-    </article>
+      <i class="letter-light" aria-hidden="true"></i>
+    </div>
   </dialog>
 
   <noscript>

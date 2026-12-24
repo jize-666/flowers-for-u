@@ -311,6 +311,25 @@ export class Butterflies {
     item.since = this.time;
   }
 
+  /** One of them shows the way: it rises, dances past the flowers and leaves over the right edge. */
+  lead() {
+    if (this.reducedMotion || !this.released) return false;
+    const item = this.list.slice(0, this.count).find(({ mode }) => mode === "rest");
+    if (!item) return false;
+    item.spot.guest = null;
+    item.spot = null;
+    item.from.copy(item.mesh.position);
+    const edge = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.camera.aspect * 9;
+    item.leave.set(item.from.x - 0.6, item.from.y + 1.7, item.from.z + 2.6);
+    item.approach.set(-edge * 0.35, 0.5, 0);
+    item.rest.set(edge + 1.6, 3.5, 3.4);
+    item.restTurn.copy(item.mesh.quaternion);
+    item.mode = "fly";
+    item.since = this.time;
+    item.length = 6.4;
+    return true;
+  }
+
   place(item) {
     this.locate(item.spot, item.rest, item.restTurn);
     item.mesh.position.copy(item.rest);
@@ -318,6 +337,7 @@ export class Butterflies {
   }
 
   settle(item) {
+    if (!item.spot) { this.sendAway(item); item.since = this.time + 5; return; }
     item.mode = "rest";
     item.since = this.time;
     item.length = (item.index === 0 ? 11 : 6) + this.random() * 6;
@@ -365,7 +385,7 @@ export class Butterflies {
     const linear = Math.min(1, (time - item.since) / item.length);
     const t = linear * linear * (3 - 2 * linear);
     const u = 1 - t;
-    this.locate(item.spot, item.rest, item.restTurn);
+    if (item.spot) this.locate(item.spot, item.rest, item.restTurn);
     point.set(0, 0, 0)
       .addScaledVector(item.from, u * u * u)
       .addScaledVector(item.leave, 3 * u * u * t)
@@ -386,7 +406,7 @@ export class Butterflies {
         right.normalize();
         up.crossVectors(forward, right);
         turn.setFromRotationMatrix(matrix.makeBasis(right, up, forward));
-        turn.slerp(item.restTurn, THREE.MathUtils.smoothstep(linear, 0.74, 0.97));
+        if (item.spot) turn.slerp(item.restTurn, THREE.MathUtils.smoothstep(linear, 0.74, 0.97));
         item.mesh.quaternion.slerp(turn, item.grown < 0.1 ? 1 : Math.min(1, delta * 7));
       }
     }

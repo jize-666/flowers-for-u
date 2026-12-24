@@ -50,7 +50,7 @@ def main():
             failures.append(f"{path.name}: {error}")
     for relative in ["templates/index.html", "static/css/style.css", "static/js/bootstrap.js",
                      "static/js/config.js", "static/js/main.js", "static/js/content.js",
-                     "static/js/loaders.js", "static/textures/paper.webp", "static/textures/garden-desktop.webp",
+                     "static/js/loaders.js", "static/js/letter.js", "static/textures/petal-paper.webp", "static/textures/garden-desktop.webp",
                      "static/textures/garden-mobile.webp", "static/audio/night-garden.mp3"]:
         if not (ROOT / relative).is_file():
             failures.append(f"Missing {relative}")

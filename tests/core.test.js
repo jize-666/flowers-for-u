@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CONFIG, CONTENT, FLOWERS, QUALITY } from "../static/js/config.js";
-import { clamp, damp, seededRandom, windOffset, buildTypingSchedule, visibleCharacterCount, isIntentionalClick, visibleFlowerIds } from "../static/js/utils.js";
+import { CONFIG, CONTENT, FLOWERS, LETTERS, QUALITY } from "../static/js/config.js";
+import { clamp, damp, seededRandom, windOffset, writingSchedule, isIntentionalClick, visibleFlowerIds } from "../static/js/utils.js";
 import { dragDirection } from "../static/js/journey.js";
+import { LetterBox } from "../static/js/letterbox.js";
+import { nextHint } from "../static/js/guide.js";
 
 test("only three specific flowers are letter triggers", () => {
   assert.deepEqual(FLOWERS.filter(f => f.trigger).map(f => f.id), ["moonflower", "ivory", "blush"]);
@@ -23,31 +25,81 @@ test("growth and bloom use positive, overlapping durations", () => {
   assert.ok(CONFIG.growth.leafDelay < CONFIG.growth.bloomDelay);
 });
 
-test("the approved message is preserved", () => {
-  assert.ok(CONTENT.message.startsWith("I don\u2019t know if words can always explain everything."));
-  assert.ok(CONTENT.message.endsWith("someone who thought of you in this much detail."));
+test("the first garden has as many letters as glowing flowers, and one more waits beyond", () => {
+  assert.equal(LETTERS.length, FLOWERS.filter(f => f.trigger).length + 1);
+  for (const letter of LETTERS) assert.ok(letter.open && letter.body.length && letter.body.every(Boolean));
+  assert.ok(LETTERS.at(-2).next && LETTERS.at(-1).sign);
 });
 
-test("typing is monotonic, begins empty and ends with the complete text", () => {
-  const schedule = buildTypingSchedule(CONTENT.message);
-  assert.equal(visibleCharacterCount(schedule.times, 0), 0);
-  assert.equal(visibleCharacterCount(schedule.times, schedule.duration), schedule.segments.length);
-  assert.equal(schedule.segments.join(""), CONTENT.message);
-  schedule.times.slice(1).forEach((t,i) => assert.ok(t > schedule.times[i]));
+test("letters follow on in the order they are opened, and a flower keeps its own", () => {
+  const box = new LetterBox(LETTERS);
+  assert.equal(box.left, 3);
+  assert.deepEqual(["blush", "moonflower", "blush", "ivory"].map(id => box.open(id).number), [0, 1, 0, 2]);
+  assert.equal(box.left, 0);
+  assert.equal(box.finished, false);
+  assert.equal(box.open("ivory").again, true);
+  assert.equal(box.open("blue").again, false);
+  assert.equal(box.open("blue").number, 3);
+  assert.equal(box.finished, true);
+  box.reset();
+  assert.equal(box.open("ivory").number, 0);
 });
 
-test("typing preserves grapheme clusters", () => {
-  const message = "A \uD83C\uDF38 for e\u0301.";
-  const schedule = buildTypingSchedule(message);
-  assert.equal(schedule.segments.join(""), message);
-  assert.ok(schedule.segments.includes("\uD83C\uDF38"));
-  assert.ok(schedule.segments.includes("e\u0301"));
+test("the last letter can be read first, and is then no longer announced", () => {
+  const box = new LetterBox(LETTERS), { next } = LETTERS.at(-2);
+  assert.equal(box.open("blue").number, 3);
+  assert.equal(box.left, 3);
+  const third = ["ivory", "blush", "moonflower"].map(id => box.open(id)).at(-1);
+  assert.equal(third.number, 2);
+  assert.ok(!third.body.includes(next));
+  box.reset();
+  assert.ok(["ivory", "blush", "moonflower"].map(id => box.open(id)).at(-1).body.includes(next));
+  box.open("blue");
+  box.close("blue");
+  assert.equal(box.finished, false);
 });
 
-test("punctuation introduces a reading pause", () => {
-  const plain = buildTypingSchedule("abcd");
-  const punctuation = buildTypingSchedule("ab.d");
-  assert.ok(punctuation.duration > plain.duration);
+test("without the second garden the centre flower gives the last letter", () => {
+  const box = new LetterBox(LETTERS);
+  box.alone = true;
+  const opened = ["moonflower", "ivory", "blush"].map(id => box.open(id));
+  assert.deepEqual(opened.map(letter => letter.number), [0, 1, 2]);
+  assert.ok(opened[2].body.includes(LETTERS[2].alone.next));
+  const last = box.open("moonflower");
+  assert.equal(last.number, 3);
+  assert.equal(last.open, LETTERS[3].alone.open);
+  assert.equal(last.sign, LETTERS[3].sign);
+});
+
+test("the hint leads from flower to flower, then to the other garden and back", () => {
+  const { hints } = CONTENT;
+  const say = state => nextHint({ place: 0, left: 3, read: 0, finished: false, reachable: true, ...state }, hints);
+  assert.deepEqual(say({}), { text: hints.start });
+  assert.deepEqual(say({ left: 2, read: 1 }), { text: hints.more[0] });
+  assert.deepEqual(say({ left: 1, read: 2 }), { text: hints.more[1] });
+  assert.deepEqual(say({ left: 0, read: 3 }), { text: hints.next, to: 1 });
+  assert.deepEqual(say({ idle: true }), { text: hints.next, to: 1 });
+  assert.deepEqual(say({ idle: true, reachable: false }), { text: hints.start });
+  assert.equal(say({ left: 0, read: 3, finished: true }), null);
+  assert.deepEqual(say({ left: 0, read: 3, reachable: false, alone: true }), { text: hints.centre });
+  assert.deepEqual(say({ place: 1 }), { text: hints.arrive });
+  assert.deepEqual(say({ place: 1, ready: true }), { text: hints.blue });
+  assert.deepEqual(say({ place: 1, finished: true, left: 1 }), { text: hints.back, to: 0 });
+  assert.equal(say({ place: 1, finished: true, left: 0 }), null);
+});
+
+test("words appear one after another, with a rest at line ends and full stops", () => {
+  const words = list => list.map(([text, line = 0, paragraph = 0]) => ({ text, line, paragraph }));
+  const plan = list => writingSchedule(words(list), CONFIG.letter);
+  const { times, duration } = plan([["Hi."], ["You"], ["found"], ["one."]]);
+  assert.equal(times[0].at, 0);
+  times.slice(1).forEach((time, i) => assert.ok(time.at >= times[i].at + times[i].lasts));
+  assert.ok(Math.abs(duration - times.at(-1).at - times.at(-1).lasts) < 1e-12);
+  const pause = (first, second) => { const { times: t } = plan([first, second]); return t[1].at - t[0].lasts; };
+  assert.ok(pause(["one,"], ["two"]) > pause(["one"], ["two"]));
+  assert.ok(pause(["one."], ["two"]) > pause(["one,"], ["two"]));
+  assert.ok(pause(["one"], ["two", 1]) > pause(["one"], ["two"]));
+  assert.ok(pause(["one"], ["two", 1, 1]) > pause(["one"], ["two", 1]));
 });
 
 test("a click is not a drag, long press, or another pointer", () => {
@@ -103,9 +155,9 @@ test("quality budget never hides a trigger, even if all flowers become triggers"
   assert.deepEqual([...visible], ["a", "b"]);
 });
 
-test("configuration contains editable heading, hint and positive typing durations", () => {
-  assert.ok(CONTENT.heading && CONTENT.headingAccent && CONTENT.hint);
-  assert.ok(CONFIG.letter.characterSeconds > 0 && CONFIG.letter.openDuration > 0);
+test("configuration contains editable heading, hints and positive writing times", () => {
+  assert.ok(CONTENT.heading && CONTENT.headingAccent && Object.values(CONTENT.hints).flat().every(Boolean));
+  assert.ok(CONFIG.letter.characterSeconds > 0 && Object.values(CONFIG.letter.rest).every(seconds => seconds > 0));
 });
 
 test("a sideways drag travels only when it is long or quick", () => {

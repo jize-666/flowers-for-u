@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { CONFIG, QUALITY } from "./config.js";
-import { createDecoder } from "./flowers.js";
+import { createDecoder, flare } from "./flowers.js";
 import { appear, bankAt, byLantern, groundAt, HILLTOP, Hillside, smaller } from "./hillside.js";
 import { fetchBinaryAsset } from "./loaders.js";
 import { Moon } from "./moon.js";
@@ -11,7 +11,7 @@ import { Tendrils } from "./tendrils.js";
 import { seededRandom } from "./utils.js";
 
 const TREE = { z: HILLTOP.z, scale: 2.2 };
-const BLUE = { x: 0, z: 1.2, scale: 0.178, height: 0.48 };
+const BLUE = { x: 0, z: 1.2, scale: 0.178, height: 0.48, head: 1.45 };
 // The red ones that crowd round the blue one: [x, z, height], measured from it.
 // Those in front stay lower, so they frame it instead of hiding it.
 const CLOSE = [
@@ -67,6 +67,7 @@ export class Grove {
     this.addHillside(meadow);
     this.addTree(assets);
     this.addLilies();
+    this.addLetter();
     this.addHalo();
     this.addSeeds(meadow.dpr);
     this.messenger = this.own(new Messenger({ parent: this.group, time: this.time, dpr: meadow.dpr, count: QUALITY[quality].specks, onSpeak }));
@@ -171,7 +172,6 @@ export class Grove {
       new LilyField({ spots: plant(far, 1.0, -6.2, -14.5, [], true), detail: "far", seed: 55, florets: 6, sun: SUN }),
     ];
     this.blue = new LilyField({ spots: [{ ...BLUE, yaw: 0.5 }], detail: "hero", palette: "blue", seed: 21, florets: 7, sun: SUN });
-    this.blue.uniforms.uGlow.value = 0.26;
     for (const field of [...this.red, this.blue]) {
       field.uniforms.uTime = this.time;
       field.uniforms.uField = field === this.blue ? this.growth.blue : this.growth.lilies;
@@ -179,6 +179,23 @@ export class Grove {
       this.group.add(this.own(field).mesh);
     }
   }
+
+  /** The blue one holds the last letter. It answers to the same names as a flower of the first garden. */
+  addLetter() {
+    const proxy = new THREE.Mesh(this.own(new THREE.SphereGeometry(1, 12, 8)), this.own(new THREE.MeshBasicMaterial({ visible: false })));
+    proxy.scale.setScalar(BLUE.head);
+    proxy.position.set(BLUE.x, CONFIG.groundY + SCAPE_HEIGHT * BLUE.height * BLUE.scale + 0.08, BLUE.z);
+    this.group.add(proxy);
+    const flower = { definition: { id: "blue", trigger: true }, proxy, radius: BLUE.head, above: 0.10, read: false, spark: { value: 0 }, hover: { value: 0 } };
+    proxy.userData.flower = flower;
+    this.flowers = [flower];
+    this.pickTargets = [proxy];
+  }
+
+  hover(target, gsap) { gsap.to(this.flowers[0].hover, { value: target ? 1 : 0, duration: 0.55, ease: "sine.out", overwrite: true }); }
+  answer(flower, gsap, delay = 0) { flare(flower, gsap, delay); }
+  /** Whether the blue one is open enough to give its letter. */
+  get ready() { return this.pickTargets[0].userData.pickable === true; }
 
   /** A breath of blue light round the one that is different. */
   addHalo() {
@@ -284,9 +301,14 @@ export class Grove {
     this.time.value = time;
     this.veinLight.value = this.growth.tendrils.value;
     this.hillside.update(this.growth.tendrils.value);
-    const breath = 0.5 + 0.5 * Math.sin(time * 1.1);
-    this.halo.material.opacity = this.growth.blue.value ** 3 * (0.12 + 0.07 * breath);
-    this.halo.scale.setScalar(5.6 + 0.4 * breath);
+    const breath = 0.5 + 0.5 * Math.sin(time * 1.1), open = this.growth.blue.value ** 3;
+    const [{ read, spark, hover }] = this.flowers;
+    // It breathes more deeply while its letter waits, and lights up when it is touched.
+    const call = open * ((read ? 0.02 : 0.10) * breath + 0.10 * hover.value + 0.34 * spark.value);
+    this.pickTargets[0].userData.pickable = this.group.visible && this.growth.blue.value > 0.93;
+    this.blue.uniforms.uGlow.value = 0.26 + call;
+    this.halo.material.opacity = open * (0.12 + 0.07 * breath + call * 0.6);
+    this.halo.scale.setScalar(5.6 + 0.4 * breath + 1.6 * spark.value);
     this.messenger.update();
     this.moon.update();
   }

@@ -3,13 +3,14 @@
   "results": [
     "Letter stays closed at startup; audio never autoplays.",
     "Background click does not open a letter.",
-    "Designated flower opens a letter; text starts only after paper entrance.",
-    "Read-at-once completes the exact message and hides the control.",
+    "Designated flower opens a letter; words start only after the paper has unfolded.",
+    "Show it all completes the letter, then the same button puts it back.",
     "Escape closes the letter and returns focus to its flower.",
     "All three triggers work; closing during entrance cancels cleanly.",
-    "Keyboard activation works without starting audio.",
-    "390 x 844 touch viewport: flower tap, readable paper, skip and close work without horizontal overflow.",
-    "Reduced-motion preference shows the full message without typewriter motion."
+    "Every flower gives its own letter; the centre one gives the last letter once all three are read.",
+    "Keyboard activation works without starting audio; a letter read before is there at once.",
+    "390 x 844 touch viewport: flower tap, whole letter in view, show it all and close work.",
+    "Reduced-motion preference shows the whole letter at once, without folds or writing."
   ],
   "page_errors": []
 }

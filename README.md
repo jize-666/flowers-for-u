@@ -63,11 +63,18 @@ bloom, fog, pollen, rumput instanced, parallax dan OrbitControls terbatas.
 Surat hanya dibuka melalui klik/tap bunga ber-flag `trigger: true` atau kontrol
 keyboard yang mewakili bunga itu. Tidak ada pemanggilan otomatis dari intro,
 timer atau loading. Klik latar/bunga dekoratif, drag kamera dan pinch bukan
-trigger surat. Tiga trigger bawaan: moonflower, ivory, blush.
+trigger surat. Tiga trigger bawaan: moonflower, ivory, blush. Yang keempat
+adalah bunga biru di taman kedua.
 
-Kertas ivory masuk dengan fade, translation/depth dan tilt yang halus. Setelah
-jeda singkat, pesan Inggris yang disepakati diketik. Tersedia Read at once,
-Escape/close, pembatalan timeline yang bertumpuk dan pengembalian fokus.
+Ada empat surat. Tiga yang pertama dibagikan berurutan di taman pertama, bunga
+mana pun yang disentuh lebih dulu, jadi kata-katanya selalu nyambung. Surat
+terakhir ada di bunga biru. Kalimat kecil di bawah layar memberi tahu apa yang
+belum dibuka, dan setelah surat ketiga ia menjadi jalan ke taman kedua.
+
+Saat bunga disentuh, kamera mendekat, secarik kertas terlipat keluar dari inti
+bunga, membuka, lalu setitik cahaya menuliskan isinya. Tersedia Show it all,
+Put it back, Escape, dan pengembalian fokus. Surat yang sudah dibaca langsung
+tampil utuh saat dibuka lagi.
 
 Audio opsional hanya dimulai dari tombol sound. Replay, pause motion, kontrol
 kualitas dan reduced motion disediakan. Pesan tetap utuh di setiap kualitas.
@@ -89,19 +96,21 @@ tetap dipertahankan walaupun kamu mengubah urutan array FLOWERS.
 
 | Keperluan | File |
 | --- | --- |
-| Pesan, signature, judul, subtitle, hint | `static/js/config.js` -> CONTENT |
+| Isi keempat surat | `static/js/config.js` -> LETTERS |
+| Judul, subtitle, petunjuk di bawah layar | `static/js/config.js` -> CONTENT |
 | Posisi, warna, ukuran, trigger bunga | `static/js/config.js` -> FLOWERS |
 | Angin, durasi, kamera, kualitas | `static/js/config.js` -> CONFIG / QUALITY |
 | Layout, warna UI, ukuran kertas | `static/css/style.css` |
 | Struktur HTML | `templates/index.html` |
-| Reveal kertas, typing, close | `static/js/letter.js` |
+| Lipatan kertas, cahaya yang menulis, close | `static/js/letter.js` |
+| Urutan surat; kapan petunjuk muncul | `static/js/letterbox.js`; `static/js/guide.js` |
 | Growth, material dan shader bunga | `static/js/flowers.js` |
 | Lighting, kamera, post-processing | `static/js/scene.js` |
 | Klik, hover, drag dan keyboard | `static/js/interaction.js` |
 | Edit GLB / buat sumber native | `blender/` dan `docs/BLENDER_GUIDE.md` |
 
-Panduan contoh perubahan ada di `docs/REVISION_GUIDE.md`. Pertahankan pesan
-pilihanmu di CONTENT.message; tidak perlu mengubah logic efek ketikan.
+Panduan contoh perubahan ada di `docs/REVISION_GUIDE.md`. Untuk mengganti isi
+surat cukup ubah LETTERS; animasinya menyesuaikan sendiri.
 
 ## Blender dan aset
 
@@ -132,7 +141,8 @@ akan menimpa file yang telah diedit; buat backup terlebih dahulu.
 
 Bila WebGL/library tidak tersedia, halaman berlabel **Lightweight view** memakai
 artwork diam dengan hotspot surat. Tidak ada orbit, growth atau wind 3D pada
-mode ini. Animasi surat memakai GSAP bila tersedia, atau animasi browser native.
+mode ini. Animasi suratnya sama. Karena taman kedua tidak ada di gambar, surat
+terakhir diberikan bunga besar di tengah.
 
 Untuk memaksa mode ringan, buka `http://127.0.0.1:5000/?fallback=1`.
 Untuk preview tanpa Flask: `python tools/preview_server.py --port 8000`, lalu
