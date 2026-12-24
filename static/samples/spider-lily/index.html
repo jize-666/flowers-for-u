@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Contoh spider lily</title>
+<meta name="claude:search" content="Model 3D satu tangkai spider lily (Lycoris radiata) di latar gelap. Bisa diputar, didekatkan, diganti merah atau biru, dan digeser dari kuncup sampai mekar sempurna.">
+<script type="importmap">{ "imports": { "three": "../../vendor/three/build/three.module.js", "three/addons/": "../../vendor/three/examples/jsm/" } }</script>
+<style>
+:root { color-scheme: dark; --ink: #f1e9e2; --quiet: #b9aca6; --line: #ffffff2e; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: #0b0f0c; color: var(--ink); font: 15px/1.4 "Figtree", system-ui, sans-serif; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+canvas:active { cursor: grabbing; }
+.panel { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(560px, calc(100% - 32px)); display: grid; gap: 14px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.group { display: flex; border: 1px solid var(--line); border-radius: 22px; background: #0b0f0cb0; }
+button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: none; color: var(--quiet); font: inherit; cursor: pointer; white-space: nowrap; }
+button[aria-pressed="true"] { background: #f1e9e2; color: #17110f; }
+button:focus-visible, input:focus-visible { outline: 2px solid #f1e9e2; outline-offset: 3px; }
+#play { border: 1px solid var(--line); background: #0b0f0cb0; color: var(--ink); }
+label { flex: 1; min-width: 0; display: grid; gap: 4px; }
+#stage { min-height: 1.4em; text-shadow: 0 1px 8px #000; }
+input { width: 100%; height: 32px; margin: 0; accent-color: #e8dcd2; cursor: pointer; }
+.panel::before { content: ""; position: absolute; z-index: -1; inset: -60px -100vw -40px; background: linear-gradient(#0b0f0c00, #0b0f0ce0 55%); pointer-events: none; }
+#error { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; }
+#error[hidden] { display: none; }
+@media (max-width: 480px) { button { padding: 0 12px; font-size: 14px; } .panel { width: calc(100% - 24px); } .row { gap: 8px; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Spider lily 3D. Geser untuk memutar, cubit untuk mendekat."></canvas>
+<div class="panel">
+  <div class="row">
+    <label><span id="stage" aria-live="polite">Memuat bunga</span>
+      <input id="bloom" type="range" min="0" max="1" step="0.001" value="1" aria-label="Tahap mekar"></label>
+    <button id="play">Mekarkan</button>
+  </div>
+  <div class="row">
+    <div class="group" role="group" aria-label="Sudut pandang">
+      <button data-view="whole" aria-pressed="false">Utuh</button><button data-view="near" aria-pressed="true">Dekat</button><button data-view="top" aria-pressed="false">Atas</button>
+    </div>
+    <div class="group" role="group" aria-label="Warna">
+      <button data-color="red" aria-pressed="true">Merah</button><button data-color="blue" aria-pressed="false">Biru</button>
+    </div>
+  </div>
+</div>
+<p id="error" hidden>Browser ini tidak bisa menampilkan 3D. Coba buka di Chrome atau Safari versi terbaru.</p>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

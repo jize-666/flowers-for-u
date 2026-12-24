@@ -1,0 +1,457 @@
+import * as THREE from "three";
+import { seededRandom } from "./utils.js";
+
+/**
+ * Lycoris radiata, drawn by the graphics card from botanical measurements.
+ * One unit is one centimetre. Sizes and sources: docs/SPIDER_LILY.md.
+ *
+ * Every vertex only knows which part it belongs to and where it sits on that
+ * part (u across, v along). The shader bends the part for the current bloom,
+ * so petals really roll back instead of sliding between two fixed shapes.
+ */
+const KIND = { scape: 0, pedicel: 1, ovary: 2, tube: 3, tepal: 4, filament: 5, anther: 6, style: 7, bract: 8 };
+export const SCAPE_HEIGHT = 34;
+
+export const PALETTES = {
+  red: { face: "#c40a14", deep: "#6d0210", back: "#c92a40", filament: "#cf2450", filamentTip: "#8a0f26", anther: "#4d0f18", pollen: "#e6bb58", glow: 0 },
+  blue: { face: "#1450cf", deep: "#040d72", back: "#4a9fea", filament: "#2140bd", filamentTip: "#0a1a80", anther: "#0f1a66", pollen: "#7fb0ee", glow: 0.08 },
+};
+
+const shape = /* glsl */ `
+  attribute vec2 aUv;
+  attribute float aKind;
+  attribute vec4 aFloret; // azimuth, open elevation, delay, seed
+  attribute vec4 aPart;   // angle round the axis, length, phase, seed
+  uniform float uBloom;
+  uniform float uTime;
+  uniform float uWind;
+  uniform float uHeight;
+  varying vec2 vPart;
+  varying float vKind;
+  varying float vSeed;
+  varying float vOpen;
+  varying float vHalf;
+
+  const float PI = 3.14159265;
+
+  float ramp(float a, float b, float x) { return smoothstep(a, b, x); }
+  // Chord of an arc: length, starting angle and total turn. Stable when straight.
+  vec2 arc(float len, float start, float turn) {
+    float h = turn * 0.5;
+    float k = abs(h) < 0.001 ? 1.0 : sin(h) / h;
+    return len * k * vec2(cos(start + h), sin(start + h));
+  }
+  float bloomOf(vec4 floret) { return clamp((uBloom - floret.z) / (1.0 - 0.12), 0.0, 1.0); }
+
+  float young() { return mix(0.42, 1.0, ramp(0.03, 0.30, uBloom)); }
+
+  // Radial frame of one small flower: position of its base and its axis angle.
+  void floretBase(vec4 f, float b, float v, out vec2 p, out float angle) {
+    float lie = ramp(0.16, 0.62, b);
+    float end = mix(1.46, f.y, lie);
+    float start = mix(1.52, min(1.5, f.y + 0.50), lie);
+    float len = mix(0.75, 1.0, ramp(0.05, 0.5, b)) * (1.5 + 0.4 * f.w) * young();
+    p = arc(len * v, start, (end - start) * v);
+    p.x += 0.10 * young();
+    angle = start + (end - start) * v;
+  }
+
+  vec3 toWorld(vec2 p, float azimuth, float side) {
+    return vec3(p.x * cos(azimuth) - side * sin(azimuth), p.y, p.x * sin(azimuth) + side * cos(azimuth));
+  }
+
+  float tepalWidth(float t) {
+    // Narrow claw, widest past the middle, blunt tip.
+    float w = mix(0.12, 0.285, ramp(0.0, 0.60, t));
+    float e = max(0.0, (t - 0.70) / 0.30);
+    return w * sqrt(max(0.0, 1.0 - pow(e, 2.4) * 0.995));
+  }
+
+  vec3 place(vec2 q) {
+    float u = q.x, v = q.y, kind = aKind;
+    float turn = u * PI;
+
+    if (kind < 0.5) { // scape
+      float r = mix(0.31, 0.23, v);
+      vec3 p = vec3(cos(turn) * r, uHeight * v, -sin(turn) * r);
+      p.y += 0.12 * ramp(0.985, 1.0, v);
+      return p;
+    }
+
+    float b = bloomOf(aFloret);
+    float az = aFloret.x;
+
+    if (kind > 7.5) { // two papery bracts
+      float bb = uBloom;
+      float open = ramp(0.03, 0.34, bb);
+      float fall = ramp(0.25, 0.85, bb);
+      float len = 3.2 * v;
+      float start = mix(1.46, 0.75, open) - fall * 0.9;
+      float bend = mix(0.32, -0.7, open) - fall * 1.1;
+      vec2 c = arc(len, start, bend * v);
+      float a = start + bend * v;
+      float w = mix(0.66, 0.20, open) * sin(PI * min(0.985, 0.17 + 0.83 * v)) + 0.01;
+      float wrap = mix(1.45, 2.1, fall);
+      float across = w * sin(u * wrap) / wrap * 1.5;
+      float inward = w * (1.0 - cos(u * wrap)) * 0.75;
+      vec2 n = vec2(-sin(a), cos(a));
+      c += n * inward + n * 0.05 * fall * sin(v * 17.0 + aPart.z + u * 2.0);
+      c.x += 0.24 - 0.02 * (1.0 - open);
+      vec3 opened = toWorld(c, aPart.x, across);
+      // Before that they close over the buds like a spindle, one lapping the other.
+      float hull = (0.27 + 0.50 * sin(PI * pow(v, 0.85))) * (1.0 - 0.93 * v * v * v) + aPart.y * 0.03;
+      vec3 closed = toWorld(vec2(hull * cos(u * 1.85), 3.35 * v), aPart.x, hull * sin(u * 1.85));
+      return mix(closed, opened, open) + vec3(0.0, uHeight - 0.05, 0.0);
+    }
+
+    vec2 base; float axis;
+    if (kind < 1.5) { // pedicel
+      floretBase(aFloret, b, v, base, axis);
+      float r = mix(0.115, 0.10, v) + 0.03 * ramp(0.2, 0.0, v);
+      vec2 n = vec2(-sin(axis), cos(axis));
+      return toWorld(base + n * cos(turn) * r, az, sin(turn) * r) + vec3(0.0, uHeight, 0.0);
+    }
+
+    floretBase(aFloret, b, 1.0, base, axis);
+    vec2 a2 = vec2(cos(axis), sin(axis));
+    vec2 n2 = vec2(-a2.y, a2.x);
+    if (kind < 3.5) { // ovary, then tube
+      float ov = 0.52 * young(), tu = 0.70 * young();
+      float along = kind < 2.5 ? ov * v : ov * 0.94 + tu * v;
+      float r = kind < 2.5
+        ? 0.10 + 0.072 * sin(PI * clamp(v * 0.96 + 0.02, 0.0, 1.0)) * (1.0 + 0.22 * cos(turn * 3.0))
+        : mix(0.115, mix(0.128, 0.150, ramp(0.4, 0.9, b)), v * v) + 0.035 * ramp(0.6, 1.0, v) * ramp(0.4, 0.9, b);
+      r *= mix(0.62, 1.0, young());
+      return toWorld(base + a2 * along + n2 * cos(turn) * r, az, sin(turn) * r) + vec3(0.0, uHeight, 0.0);
+    }
+
+    vec2 mouth = base + a2 * 1.10 * young();
+
+    if (kind < 4.5) { // petal
+      float unfold = ramp(0.38, 0.80, b);
+      float curl = ramp(0.42, 1.0, b);
+      float phi = aPart.x;
+      float layer = aPart.w > 0.5 ? 1.0 : 0.0;
+      float seed = fract(aPart.w * 2.0);
+      float grow = young();
+      float len = aPart.y * mix(0.70, 1.0, ramp(0.1, 0.75, b)) * grow;
+      // Leaves the tube slanting, then rolls back past itself.
+      float a0 = mix(0.0, 0.66 + 0.18 * (seed - 0.5), unfold);
+      float t1 = 0.34;
+      float turn1 = mix(0.0, 0.45, unfold) * min(v, t1) / t1;
+      float turn2 = mix(0.0, 3.55 + 1.3 * (seed - 0.5), curl) * max(0.0, v - t1) / (1.0 - t1);
+      vec2 c = arc(len * min(v, t1), a0, turn1);
+      if (v > t1) c += arc(len * (v - t1), a0 + turn1, turn2);
+      float dir = a0 + turn1 + turn2;
+      c.y += mix(0.165 * (1.0 - v * v * v * 0.80) + 0.115 * sin(PI * v), 0.12, unfold) * mix(0.62, 1.0, grow) - layer * mix(0.045, 0.025, unfold);
+
+      float half_ = tepalWidth(v) * mix(1.22, 1.0, unfold) * mix(0.62, 1.0, grow);
+      // Bud petals wrap round the axis, open ones keep a shallow channel.
+      float wrap = mix(1.05, 0.50, unfold) * (1.0 - 0.35 * ramp(0.75, 1.0, v) * unfold);
+      float across = half_ * sin(u * wrap) / max(wrap, 0.01);
+      float lift = half_ * (1.0 - cos(u * wrap)) / max(wrap, 0.01);
+      lift += unfold * 0.075 * (smoothstep(0.0, 0.34, abs(u)) - 1.0) * sin(PI * clamp(v * 0.95 + 0.05, 0.0, 1.0));
+      // Crisped margins: the edge is longer than the middle, so it waves.
+      float edge = pow(abs(u), 2.4) * unfold * ramp(0.04, 0.25, v) * ramp(1.02, 0.86, v);
+      float side = u < 0.0 ? 0.0 : 2.1;
+      float wave = sin(v * (33.0 + 7.0 * seed) + aPart.z + side) + 0.45 * sin(v * 57.0 + aPart.z * 2.3 + side);
+      lift += edge * wave * 0.058;
+      across += sign(u) * edge * 0.022 * cos(v * 41.0 + aPart.z);
+      // Twist and lean, never the same twice.
+      float roll = unfold * v * (seed - 0.5) * 1.1;
+      float acrossR = across * cos(roll) - lift * sin(roll);
+      float liftR = across * sin(roll) + lift * cos(roll);
+      float lean = unfold * v * v * sin(aPart.z * 3.0) * 0.32;
+
+      // Local: x along the axis, y away from it, z round it.
+      vec3 local = vec3(c.x - sin(dir) * -1.0 * liftR, c.y - cos(dir) * liftR, acrossR + lean);
+      vec2 o = vec2(local.y * cos(phi) - local.z * sin(phi), local.y * sin(phi) + local.z * cos(phi));
+      return toWorld(mouth + a2 * local.x + n2 * o.x, az, o.y) + vec3(0.0, uHeight, 0.0);
+    }
+
+    // Filaments, style and anthers follow one long bow that ends pointing up.
+    float s = kind > 5.5 && kind < 6.5 ? 1.0 : v;
+    float isStyle = kind > 6.5 ? 1.0 : 0.0;
+    float reach = ramp(0.40, 0.97, b);
+    float straight = ramp(0.55, 1.0, b);
+    float len = aPart.y * mix(0.30, 1.0, reach) * young();
+    float phi = aPart.x;
+    float seed = aPart.w;
+    float fan = ramp(0.45, 0.95, b);
+    float start = axis + fan * (-0.24 + 0.17 * cos(phi));
+    float goal = mix(1.30, 1.62, seed) - 0.12 * cos(phi);
+    float bow = (goal - start) * straight;
+    float hook = -1.5 * ramp(0.42, 0.62, b) * (1.0 - straight);
+    float t1 = 0.40;
+    float turn1 = bow * 0.30 * min(s, t1) / t1;
+    float turn2 = (bow * 0.70 + hook) * max(0.0, s - t1) / (1.0 - t1);
+    vec2 c = arc(len * min(s, t1), start, turn1);
+    if (s > t1) c += arc(len * (s - t1), start + turn1, turn2);
+    float dir = start + turn1 + turn2;
+    vec2 t2 = vec2(cos(dir), sin(dir));
+    vec2 m2 = vec2(-t2.y, t2.x);
+    float sideways = mix(0.045, 0.09, fan) * young() * sin(phi) + fan * sin(phi) * len * (0.20 * s + 0.05 * s * s) + fan * (seed - 0.5) * 0.7 * s * s;
+    float seat = mix(0.045, 0.09, fan) * young();
+    vec2 root = mouth - a2 * 0.12 * fan + n2 * seat * cos(phi);
+    float sway = uWind * s * s * sin(uTime * 1.7 + aPart.z * 6.0 + az * 2.0) * 0.16;
+    if (kind > 5.5 && kind < 6.5) {
+      // Hinged at its middle, so it sits across the thread like a T.
+      float half_ = 0.27;
+      float tilt = mix(0.15, 1.35 + 0.5 * (seed - 0.5), ramp(0.6, 0.95, b));
+      vec2 l2 = t2 * cos(tilt) + m2 * sin(tilt);
+      vec2 k2 = vec2(-l2.y, l2.x);
+      float r = 0.052 * sqrt(max(0.0, 1.0 - pow(abs(v * 2.0 - 1.0), 3.2))) * (1.0 - 0.28 * pow(abs(cos(turn)), 6.0));
+      return toWorld(root + c + l2 * (v * 2.0 - 1.0) * half_ + k2 * cos(turn) * r, az, sideways + sway + sin(turn) * r * 1.35) + vec3(0.0, uHeight, 0.0);
+    }
+    float r = mix(0.040, 0.021, s) * (1.0 - 0.12 * isStyle) + isStyle * 0.022 * ramp(0.985, 1.0, s);
+    return toWorld(root + c + m2 * cos(turn) * r, az, sideways + sway + sin(turn) * r) + vec3(0.0, uHeight, 0.0);
+  }
+
+  vec3 bendInWind(vec3 p) {
+    float h = p.y / uHeight;
+    float a = sin(uTime * 0.7) + 0.35 * sin(uTime * 1.13 + 1.0);
+    p.x += uWind * a * h * h * 0.55;
+    p.z += uWind * sin(uTime * 0.52 + 2.0) * h * h * 0.25;
+    return p;
+  }
+`;
+
+const surface = /* glsl */ `
+  varying vec2 vPart;
+  varying float vKind;
+  varying float vSeed;
+  varying float vOpen;
+  varying float vHalf;
+  uniform vec3 uFace;
+  uniform vec3 uDeep;
+  uniform vec3 uBack;
+  uniform vec3 uFilament;
+  uniform vec3 uFilamentTip;
+  uniform vec3 uAnther;
+  uniform vec3 uPollen;
+  uniform float uGlow;
+  uniform vec3 uSun;
+
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  }
+  // Long parallel veins, faded out before they become finer than a pixel.
+  float veins(vec2 p) {
+    float x = p.x * 5.0 + (noise(vec2(p.x * 3.0, p.y * 6.0 + vSeed * 40.0)) - 0.5) * 0.35;
+    float w = max(fwidth(x), 0.0001);
+    float line = 1.0 - smoothstep(0.04, 0.20 + w, abs(fract(x) - 0.5));
+    return line * (0.45 + 0.55 * noise(vec2(floor(x) * 7.0, p.y * 5.0))) * (1.0 - smoothstep(0.35, 0.9, w));
+  }
+  float midrib(vec2 p) { return exp(-p.x * p.x * 34.0) * smoothstep(1.0, 0.72, p.y); }
+  // Skin cells are about 0.1 mm wide and stretched along the petal.
+  float cells(vec2 p) { return noise(vec2(p.x * vHalf * 105.0, p.y * 4.3 * 34.0) + vSeed * 70.0); }
+  float cellFade(vec2 p) { return 1.0 - smoothstep(0.35, 1.1, max(fwidth(p.x * vHalf * 105.0), fwidth(p.y * 146.0))); }
+`;
+
+const isPetal = "(vKind > 3.5 && vKind < 4.5)";
+
+function patch(shader, uniforms, depthOnly) {
+  Object.assign(shader.uniforms, uniforms);
+  shader.vertexShader = shape + shader.vertexShader
+    .replace("#include <beginnormal_vertex>", `
+      #include <beginnormal_vertex>
+      vec3 here = place(aUv);
+      vec2 su = vec2(aUv.x > 0.5 ? -0.02 : 0.02, 0.0);
+      vec2 sv = vec2(0.0, aUv.y > 0.5 ? -0.004 : 0.004);
+      vec3 du = (place(aUv + su) - here) * sign(su.x);
+      vec3 dv = (place(aUv + sv) - here) * sign(sv.y);
+      vec3 crossed = cross(du, dv);
+      objectNormal = length(crossed) > 1e-9 ? normalize(crossed) : vec3(0.0, 1.0, 0.0);
+    `)
+    .replace("#include <begin_vertex>", `
+      vec3 transformed = bendInWind(${depthOnly ? "place(aUv)" : "here"});
+      vPart = aUv;
+      vKind = aKind;
+      vSeed = aPart.w;
+      vOpen = bloomOf(aFloret);
+      vHalf = tepalWidth(aUv.y);
+    `);
+  if (depthOnly) return;
+  shader.fragmentShader = surface + shader.fragmentShader
+    .replace("#include <color_fragment>", `
+      #include <color_fragment>
+      vec3 tone;
+      float green = 0.0;
+      if (vKind < 0.5) {
+        tone = mix(vec3(0.055, 0.10, 0.030), vec3(0.16, 0.24, 0.065), vPart.y);
+        tone *= 0.85 + 0.3 * noise(vec2(vPart.x * 16.0, vPart.y * 5.0));
+      } else if (vKind < 1.5) {
+        tone = mix(vec3(0.15, 0.25, 0.055), vec3(0.22, 0.33, 0.08), vPart.y);
+      } else if (vKind < 2.5) {
+        tone = mix(vec3(0.045, 0.15, 0.03), vec3(0.07, 0.20, 0.045), 0.5 + 0.5 * cos(vPart.x * 9.42));
+      } else if (vKind < 3.5) {
+        tone = mix(vec3(0.42, 0.50, 0.18), mix(uBack, vec3(0.80, 0.66, 0.42), 0.35), smoothstep(0.1, 1.0, vPart.y));
+      } else if (vKind < 4.5) {
+        float back = gl_FrontFacing ? 1.0 : 0.0;
+        float line = veins(vPart);
+        float rib = midrib(vPart);
+        float mottle = noise(vec2(vPart.x * 2.2 + vSeed * 30.0, vPart.y * 7.0)) - 0.5;
+        vec3 face = mix(uFace, uDeep, clamp(0.13 * line + 0.50 * rib + mottle * 0.34, 0.0, 1.0));
+        vec3 under = mix(uBack, uFace, clamp(0.25 + 0.16 * line + 0.45 * rib + mottle * 0.3, 0.0, 1.0));
+        tone = mix(face, under, back);
+        // Pale where it leaves the tube, and a thin lighter rim.
+        tone = mix(mix(uBack, vec3(0.80, 0.66, 0.42), 0.35), tone, smoothstep(0.03, 0.18, vPart.y));
+        tone = mix(tone, uBack, 0.35 * smoothstep(0.86, 1.0, abs(vPart.x)) * smoothstep(0.4, 0.8, vOpen));
+        // Buds start out darker, with green still in the tip.
+        tone = mix(mix(tone * 0.72, vec3(0.16, 0.13, 0.04), 0.55 * smoothstep(0.90, 1.0, vPart.y)), tone, smoothstep(0.25, 0.75, vOpen));
+        tone *= mix(1.0, 0.90 + 0.20 * cells(vPart), cellFade(vPart));
+      } else if (vKind < 5.5) {
+        tone = mix(uFilament, uFilamentTip, smoothstep(0.35, 1.0, vPart.y));
+      } else if (vKind < 6.5) {
+        float slit = pow(abs(sin(vPart.x * 3.14159)), 7.0);
+        float dust = step(0.42, noise(vec2(vPart.x * 26.0, vPart.y * 30.0) + vSeed * 90.0));
+        tone = mix(uAnther, uPollen, slit * (0.35 + 0.65 * dust) * smoothstep(0.86, 1.0, vOpen));
+      } else if (vKind < 7.5) {
+        tone = mix(uFilament, uFilamentTip, 0.25 + 0.55 * vPart.y);
+      } else {
+        float dry = smoothstep(0.25, 0.9, vOpen);
+        tone = mix(mix(vec3(0.24, 0.26, 0.10), vec3(0.36, 0.13, 0.09), vPart.y), vec3(0.24, 0.13, 0.075), dry);
+        tone *= 0.72 + 0.4 * noise(vec2(vPart.x * 14.0, vPart.y * 3.0));
+      }
+      diffuseColor.rgb = tone;
+    `)
+    .replace("#include <roughnessmap_fragment>", `
+      #include <roughnessmap_fragment>
+      if (${isPetal}) roughnessFactor = 0.50 + 0.16 * cells(vPart);
+      else if (vKind < 3.5) roughnessFactor = 0.42;
+      else if (vKind > 7.5) roughnessFactor = 0.85;
+      else roughnessFactor = 0.38;
+    `)
+    .replace("#include <normal_fragment_maps>", `
+      #include <normal_fragment_maps>
+      if (${isPetal}) {
+        vec2 dx = dFdx(vPart), dy = dFdy(vPart);
+        float keep = cellFade(vPart);
+        #define RELIEF(p) (0.0009 * veins(p) + keep * 0.0010 * cells(p))
+        float h = RELIEF(vPart);
+        vec2 slope = vec2(RELIEF(vPart + dx) - h, RELIEF(vPart + dy) - h);
+        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+        vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+        float det = dot(sx, r1) * faceDirection;
+        vec3 bumped = abs(det) * normal - sign(det) * (slope.x * r1 + slope.y * r2);
+        if (length(bumped) > 1e-9) normal = normalize(bumped);
+      }
+    `)
+    .replace("#include <emissivemap_fragment>", `
+      #include <emissivemap_fragment>
+      if (${isPetal} || vKind > 7.5) {
+        vec3 sun = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
+        vec3 look = normalize(vViewPosition);
+        // Thin tissue: light from behind comes through deeper and warmer.
+        float through = max(0.0, -dot(normal, sun)) * 0.55 + 0.45 * pow(max(0.0, dot(look, -sun)), 3.0);
+        totalEmissiveRadiance += diffuseColor.rgb * through * 0.36 * (1.0 - 0.5 * midrib(vPart));
+        // Domed cells send light back at low angles: a velvet edge.
+        float rim = pow(1.0 - abs(dot(normal, look)), 3.0);
+        totalEmissiveRadiance += mix(diffuseColor.rgb, uBack, 0.5) * rim * 0.22;
+        totalEmissiveRadiance += diffuseColor.rgb * uGlow;
+      }
+    `)
+    .replace("#include <aomap_fragment>", `
+      #include <aomap_fragment>
+      {
+        float depth = 1.0;
+        if (${isPetal}) depth = mix(0.42, 1.0, smoothstep(0.0, 0.42, vPart.y));
+        else if (vKind > 4.5 && vKind < 7.5) depth = mix(0.55, 1.0, smoothstep(0.0, 0.3, vPart.y));
+        else if (vKind > 0.5 && vKind < 3.5) depth = 0.70;
+        reflectedLight.indirectDiffuse *= depth;
+        reflectedLight.directDiffuse *= mix(1.0, depth, 0.45);
+      }
+    `);
+}
+
+/** One stalk with its ring of flowers, as a single mesh and a single draw call. */
+function umbelGeometry(random, florets) {
+  const data = { position: [], normal: [], aUv: [], aKind: [], aFloret: [], aPart: [] };
+  const index = [];
+  const none = [0, 0, 0, 0];
+  const grid = (kind, cols, rows, floret, part, round = 1) => {
+    const start = data.aKind.length;
+    for (let i = 0; i <= rows; i += 1) for (let j = 0; j <= cols; j += 1) {
+      data.position.push(0, 0, 0);
+      data.normal.push(0, 1, 0);
+      data.aUv.push(j / cols * 2 - 1, (i / rows) ** round);
+      data.aKind.push(kind);
+      data.aFloret.push(...floret);
+      data.aPart.push(...part);
+    }
+    for (let i = 0; i < rows; i += 1) for (let j = 0; j < cols; j += 1) {
+      const a = start + i * (cols + 1) + j, b = a + cols + 1;
+      index.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  };
+  grid(KIND.scape, 14, 40, none, none);
+  for (const angle of [0.5, 0.5 + Math.PI]) grid(KIND.bract, 14, 22, none, [angle, angle > 2 ? 1 : 0, random() * 6.28, random()]);
+  for (let f = 0; f < florets; f += 1) {
+    const inner = f === florets - 1;
+    // A ring facing sideways and one flower that stands up in the middle.
+    const azimuth = inner ? random() * 6.28 : (f + (random() - 0.5) * 0.35) / (florets - 1) * Math.PI * 2;
+    const elevation = inner ? 1.12 : [0.10, 0.44, 0.20, 0.52, 0.02, 0.36][f % 6] + (random() - 0.5) * 0.12;
+    const floret = [azimuth, elevation, random() * 0.12, random()];
+    grid(KIND.pedicel, 8, 10, floret, none);
+    grid(KIND.ovary, 12, 10, floret, none);
+    grid(KIND.tube, 12, 8, floret, none);
+    for (let k = 0; k < 6; k += 1) {
+      const layer = k % 2;
+      const angle = k / 6 * Math.PI * 2 + 0.52 + (random() - 0.5) * 0.16;
+      grid(KIND.tepal, 12, 46, floret, [angle, 4.3 * (0.94 + random() * 0.12), random() * 6.28, layer * 0.5 + random() * 0.499]);
+    }
+    for (let k = 0; k < 6; k += 1) {
+      const part = [k / 6 * Math.PI * 2 + (random() - 0.5) * 0.3, 7.4 * (0.90 + random() * 0.16), random(), random()];
+      grid(KIND.filament, 6, 34, floret, part);
+      grid(KIND.anther, 12, 12, floret, part);
+    }
+    grid(KIND.style, 6, 40, floret, [Math.PI + 0.3, 8.3, random(), random()]);
+  }
+  const geometry = new THREE.BufferGeometry();
+  for (const [name, size] of [["position", 3], ["normal", 3], ["aUv", 2], ["aKind", 1], ["aFloret", 4], ["aPart", 4]]) {
+    geometry.setAttribute(name, new THREE.Float32BufferAttribute(data[name], size));
+  }
+  geometry.setIndex(index);
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, SCAPE_HEIGHT * 0.6, 0), SCAPE_HEIGHT);
+  return geometry;
+}
+
+export class SpiderLily {
+  constructor({ palette = "red", seed = 21, florets = 7, sun = new THREE.Vector3(-3, 6, 4) } = {}) {
+    this.geometry = umbelGeometry(seededRandom(seed), florets);
+    this.uniforms = {
+      uBloom: { value: 1 }, uTime: { value: 0 }, uWind: { value: 1 }, uHeight: { value: SCAPE_HEIGHT }, uSun: { value: sun },
+      uFace: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uBack: { value: new THREE.Color() },
+      uFilament: { value: new THREE.Color() }, uFilamentTip: { value: new THREE.Color() }, uAnther: { value: new THREE.Color() }, uPollen: { value: new THREE.Color() },
+      uGlow: { value: 0 },
+    };
+    this.material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.55, metalness: 0 });
+    this.material.onBeforeCompile = shader => patch(shader, this.uniforms, false);
+    this.material.customProgramCacheKey = () => "spider-lily-1";
+    this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+    this.depth.onBeforeCompile = shader => patch(shader, this.uniforms, true);
+    this.depth.customProgramCacheKey = () => "spider-lily-depth-1";
+    this.mesh = new THREE.Mesh(this.geometry, this.material);
+    this.mesh.customDepthMaterial = this.depth;
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.mesh.frustumCulled = false;
+    this.setPalette(palette);
+  }
+
+  setPalette(name) {
+    const colors = PALETTES[name];
+    for (const [uniform, key] of [["uFace", "face"], ["uDeep", "deep"], ["uBack", "back"], ["uFilament", "filament"], ["uFilamentTip", "filamentTip"], ["uAnther", "anther"], ["uPollen", "pollen"]]) {
+      this.uniforms[uniform].value.set(colors[key]);
+    }
+    this.uniforms.uGlow.value = colors.glow;
+  }
+
+  dispose() {
+    this.geometry.dispose();
+    this.material.dispose();
+    this.depth.dispose();
+  }
+}
